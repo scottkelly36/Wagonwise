@@ -2444,3 +2444,21 @@ main:focus {
     grid-column: 1;
   }
 }
+
+/* Driving past a limit the check makes (a possible infringement): red, with the driving's own height. */
+:root {
+  --act-over: #b91c1c;
+}
+.act-seg-over,
+.act-seg-over.act-seg-drive {
+  height: 100%;
+  background-color: var(--act-over);
+}
+.act-weeks {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.act-totals .badge {
+  align-self: center;
+}

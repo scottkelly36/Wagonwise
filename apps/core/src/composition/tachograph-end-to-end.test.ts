@@ -557,11 +557,24 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
     expect(days[0]).toMatchObject({
       cardNumber: 'TEST000000000100',
       segments: [
-        { from: 60, to: 600, state: 'drive', manual: false },
+        { from: 60, to: 330, state: 'drive', manual: false },
+        { from: 330, to: 600, state: 'drive', manual: false, exceeds: ['continuous_driving'] },
         { from: 600, to: 1440, state: 'rest', manual: false },
       ],
     });
     expect(days[1]?.segments).toEqual([{ from: 0, to: 1440, state: 'rest', manual: true }]);
+    // Nine hours of driving with no break is past the 4 hours 30, which is listed with the week it falls in.
+    const report = jsonOf<{
+      findings: { kind: string; date: string; minute: number; minutes: number }[];
+      weeks: { weekStart: string; drivingMinutes: number; daysWithRecords: number }[];
+    }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30'));
+    expect(report.findings).toMatchObject([
+      { kind: 'continuous_driving', date: '2026-11-02', minute: 330, minutes: 540 },
+      { kind: 'continuous_driving', date: '2026-11-04', minute: 330, minutes: 540 },
+    ]);
+    expect(report.weeks).toEqual([
+      { weekStart: '2026-11-02', drivingMinutes: 1080, daysWithRecords: 3 },
+    ]);
     expect(
       jsonOf<{ days: object[] }>(await activity(MANAGER, 'from=2026-11-03&to=2026-11-03')).days,
     ).toHaveLength(1);

@@ -230,6 +230,8 @@ export const tachographDaySegmentSchema = z.object({
   to: z.number().int().min(0).max(1440),
   state: tachographActivityStateSchema,
   manual: z.boolean(),
+  /** For a stretch of driving: the limits it is past. Left out when none. */
+  exceeds: z.array(z.enum(['continuous_driving', 'daily_driving'])).optional(),
 });
 export type TachographDaySegment = z.infer<typeof tachographDaySegmentSchema>;
 
@@ -244,9 +246,32 @@ export const tachographActivityDaySchema = z.object({
   segments: z.array(tachographDaySegmentSchema).nullable(),
 });
 export type TachographActivityDay = z.infer<typeof tachographActivityDaySchema>;
+/** One possible infringement of a driving limit, worked out from the card files: not the legal record, and not a finding that anyone broke
+ *  a rule. `date` and `minute` are where driving went past the limit (for a week, the Monday). */
+export const tachographFindingSchema = z.object({
+  kind: z.enum(['continuous_driving', 'daily_driving', 'weekly_driving', 'fortnightly_driving']),
+  date: isoDateSchema,
+  minute: z.number().int().min(0).max(1439),
+  /** The driving in the stretch without a break, between daily rests, in the week, or in the two weeks. */
+  minutes: z.number().int().min(0),
+  limitMinutes: z.number().int().min(0),
+});
+export type TachographFinding = z.infer<typeof tachographFindingSchema>;
+
+/** The driving the card files hold for one fixed week (Monday to Sunday, UTC). */
+export const tachographWeekSchema = z.object({
+  weekStart: isoDateSchema,
+  drivingMinutes: z.number().int().min(0),
+  daysWithRecords: z.number().int().min(0).max(7),
+});
+export type TachographWeek = z.infer<typeof tachographWeekSchema>;
+
 export const tachographActivityResponseSchema = z.object({
   /** Oldest day first; only days a file holds a record for. */
   days: z.array(tachographActivityDaySchema),
+  /** Possible infringements starting in these days, and weeks and fortnights that touch them. Empty means none were found, not that none occurred. */
+  findings: z.array(tachographFindingSchema),
+  weeks: z.array(tachographWeekSchema),
 });
 export type TachographActivityResponse = z.infer<typeof tachographActivityResponseSchema>;
 
