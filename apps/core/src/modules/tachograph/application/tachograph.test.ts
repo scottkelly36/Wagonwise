@@ -481,6 +481,24 @@ describe("a driver's days, read from the card files held", () => {
     ]);
   });
 
+  it('leaves the time after the last change of a file unknown, so driving that may have stopped is not run on to midnight', async () => {
+    const deps = build();
+    // The newest day of the file is a worked day: drive from 01:00 to 10:00, then rest from 10:00. Nothing says how long the rest lasted.
+    await send(deps, '2026-11-02', [worked('2026-11-02')]);
+    const r = await listActivity(deps, manager, ACME, SAM, '2026-11-02', '2026-11-02');
+    expect(r.ok && r.value.days[0]?.segments?.at(-1)).toMatchObject({ from: 330, state: 'drive' });
+    expect(r.ok && r.value.days[0]?.segments?.map((s) => s.to).at(-1)).toBe(600);
+    // The same day in an older file with a newer one after it keeps its rest to midnight.
+    const both = build();
+    await send(both, '2026-11-02', [worked('2026-11-02')]);
+    await send(both, '2026-11-05', [worked('2026-11-02'), worked('2026-11-03')]);
+    const later = await listActivity(both, manager, ACME, SAM, '2026-11-02', '2026-11-02');
+    expect(later.ok && later.value.days[0]?.segments?.at(-1)).toMatchObject({
+      state: 'rest',
+      to: 1440,
+    });
+  });
+
   it('keeps to the window, and takes an overlapping day from the file downloaded last', async () => {
     const deps = build();
     await send(deps, '2026-11-03', [off('2026-11-01'), off('2026-11-02'), off('2026-11-03')]);

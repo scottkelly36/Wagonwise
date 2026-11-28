@@ -249,10 +249,22 @@ export type TachographActivityDay = z.infer<typeof tachographActivityDaySchema>;
 /** One possible infringement of a driving limit, worked out from the card files: not the legal record, and not a finding that anyone broke
  *  a rule. `date` and `minute` are where driving went past the limit (for a week, the Monday). */
 export const tachographFindingSchema = z.object({
-  kind: z.enum(['continuous_driving', 'daily_driving', 'weekly_driving', 'fortnightly_driving']),
+  kind: z.enum([
+    'continuous_driving',
+    'daily_driving',
+    'weekly_driving',
+    'fortnightly_driving',
+    'daily_rest',
+    'reduced_daily_rests',
+    'weekly_rest',
+  ]),
   date: isoDateSchema,
   minute: z.number().int().min(0).max(1439),
-  /** The driving in the stretch without a break, between daily rests, in the week, or in the two weeks. */
+  /**
+   * The driving in the stretch without a break, between daily rests, in the week, or in the two weeks. For the rest kinds: the longest
+   * rest that could be seen (`daily_rest`), the time seen since the last weekly rest ended (`weekly_rest`), or how many reduced daily
+   * rests there have been, a count and not minutes (`reduced_daily_rests`).
+   */
   minutes: z.number().int().min(0),
   limitMinutes: z.number().int().min(0),
 });

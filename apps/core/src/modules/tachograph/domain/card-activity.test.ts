@@ -49,6 +49,10 @@ function change(inserted: boolean, activity: 0 | 1 | 2 | 3, minute: number): num
   return (inserted ? 0 : 0x2000) | (activity << 11) | minute;
 }
 
+/** The card in a tachograph with a crew of two (bit 14 set with the card in). */
+const crewIn = (activity: 0 | 1 | 2 | 3, minute: number): number =>
+  0x4000 | (activity << 11) | minute;
+
 /** The card out and the driver entering the activity by hand (bit 14 set). */
 const entered = (activity: 0 | 1 | 2 | 3, minute: number): number =>
   0x2000 | 0x4000 | (activity << 11) | minute;
@@ -237,12 +241,16 @@ describe('readCardDays', () => {
         date: '2026-11-01',
         distanceKm: 312,
         changes: [
-          { minute: 0, state: 'rest', cardIn: true },
-          { minute: 495, state: 'drive', cardIn: true },
-          { minute: 600, state: 'work', cardIn: true },
+          { minute: 0, state: 'rest', cardIn: true, crew: false },
+          { minute: 495, state: 'drive', cardIn: true, crew: false },
+          { minute: 600, state: 'work', cardIn: true, crew: false },
         ],
       },
-      { date: '2026-11-02', distanceKm: 0, changes: [{ minute: 0, state: 'rest', cardIn: false }] },
+      {
+        date: '2026-11-02',
+        distanceKm: 0,
+        changes: [{ minute: 0, state: 'rest', cardIn: false, crew: false }],
+      },
     ]);
   });
 
@@ -256,6 +264,18 @@ describe('readCardDays', () => {
       ['available', true],
       ['work', false],
       ['unknown', false],
+    ]);
+  });
+
+  it('reads the crew bit only with the card in: with the card out the same bit means entered by hand', () => {
+    const [d] =
+      readCardDays(
+        file([day('2026-11-01', change(true, 3, 60), crewIn(3, 200), entered(0, 600))]),
+      ) ?? [];
+    expect(d?.changes.map((c) => [c.state, c.cardIn, c.crew])).toEqual([
+      ['drive', true, false],
+      ['drive', true, true],
+      ['rest', false, false],
     ]);
   });
 
@@ -275,11 +295,36 @@ describe('readCardDays', () => {
       ['2020-01-03', 0, 1],
       ['2020-01-04', 0, 1],
     ]);
-    expect(days?.[2]?.changes).toEqual([{ minute: 0, state: 'rest', cardIn: false }]);
+    expect(days?.[2]?.changes).toEqual([{ minute: 0, state: 'rest', cardIn: false, crew: false }]);
   });
 });
 
 describe('daySegments', () => {
+  it('leaves the last change of a file open when it is the newest day: the file may stop well before midnight', () => {
+    const [d] =
+      readCardDays(file([day('2026-11-01', change(true, 0, 0), change(true, 3, 600))])) ?? [];
+    expect(d === undefined ? undefined : daySegments(d, true)).toEqual([
+      { from: 0, to: 600, state: 'rest', manual: false },
+    ]);
+    // Not for a day that has a later one after it in the file: that day runs to midnight.
+    expect(d === undefined ? undefined : daySegments(d)).toEqual([
+      { from: 0, to: 600, state: 'rest', manual: false },
+      { from: 600, to: 1440, state: 'drive', manual: false },
+    ]);
+  });
+
+  it('marks time with a crew, and keeps it apart from the same activity with one driver', () => {
+    const [d] =
+      readCardDays(
+        file([day('2026-11-01', change(true, 3, 60), crewIn(3, 200), change(true, 0, 400))]),
+      ) ?? [];
+    expect(d === undefined ? undefined : daySegments(d)).toEqual([
+      { from: 60, to: 200, state: 'drive', manual: false },
+      { from: 200, to: 400, state: 'drive', manual: false, crew: true },
+      { from: 400, to: 1440, state: 'rest', manual: false },
+    ]);
+  });
+
   const one = (...changes: number[]) => {
     const [d] = readCardDays(file([day('2026-11-01', ...changes)])) ?? [];
     return d === undefined ? undefined : daySegments(d);
