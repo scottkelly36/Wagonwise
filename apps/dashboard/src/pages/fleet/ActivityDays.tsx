@@ -267,15 +267,16 @@ export function ActivityDays({
               hours or more starting within six days of the last. These are the assimilated EU rules
               GOV.UK gives for most goods vehicles over 3.5 tonnes. Not checked: whether a weekly
               rest was long enough (45 hours, or 24 made up later), working time, vehicles on GB
-              domestic rules, exemptions, ferries and trains, and anything the files do not hold.
-              Driving is never counted from time that is not known, and a week with days missing
-              only shows the driving the files hold. A rest is only reported missing where the files
-              hold all of the 24 hours or six days, and time that is not known, or days with no
-              record, may have been the rest, so they count towards it. Time with two drivers is
-              left out of the daily rest check. A fixed week runs Monday to Sunday, UTC. This is
-              from the card files, not the legal record: it is a pointer for someone trained to read
-              a tachograph, not a finding that a rule was broken, and nothing here says a driver
-              kept to the rules.
+              domestic rules, exemptions, and anything the files do not hold. A rest broken by up to
+              two stretches of an hour in all (as a ferry or train allows) is counted as one, since
+              the card does not say when one was. Driving is never counted from time that is not
+              known, and a week with days missing only shows the driving the files hold. A rest is
+              only reported missing where the files hold all of the 24 hours or six days, and time
+              that is not known, or days with no record, may have been the rest, so they count
+              towards it. Time with two drivers is left out of the daily rest check. A fixed week
+              runs Monday to Sunday, UTC. This is from the card files, not the legal record: it is a
+              pointer for someone trained to read a tachograph, not a finding that a rule was
+              broken, and nothing here says a driver kept to the rules.
             </p>
           </details>
         </div>

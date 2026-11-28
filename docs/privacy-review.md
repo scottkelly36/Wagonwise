@@ -151,5 +151,7 @@ the last, more than three daily rests under 11 hours between weekly rests, and a
 possible infringements. Still worked out each time from the file and not stored. A missing rest is a judgement on what the card does not show, and
 time not known could have been the rest, so these are reported only where the files hold all of the period and time not known counts towards the
 rest; time with two drivers is left out. The same wording applies ("possible", "from the card files, not the legal record", what is not checked).
-Same points for the DPIA and the solicitor as the driving limits; tried only on written cases and on a real-format sample with no finding, not
-against a reference analysis of a real card.
+Same points for the DPIA and the solicitor as the driving limits. Tried only on cases written from the rules: the one real-format sample has only
+one readable day with driving or work, so it says almost nothing about these checks, and nothing has been compared with a reference analysis of a real
+card. A rest on a ferry or train is recorded on the card like any other activity, so rests split by up to two stretches of an hour in all are counted
+as one (every driver is given that benefit), and a driving flag on the last day of a file, which ran the last activity on to midnight, was corrected.

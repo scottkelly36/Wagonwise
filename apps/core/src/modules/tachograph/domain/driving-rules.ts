@@ -13,7 +13,8 @@
  * - weekly rest (1.6): a rest of 24 hours or more must start no later than six 24-hour periods after the last one ended.
  * Not checked: whether a weekly rest was long enough (45 hours, or 24 with the rest made up by the end of the third week after),
  * two reduced weekly rests together, working time, vehicles outside these rules (GB domestic rules), journeys where another rule
- * applies (AETR, international carriage), derogations, ferries and trains (the card records them as conditions this does not read).
+ * applies (AETR, international carriage), derogations, and whether a rest was on a ferry or train (the card holds that as a condition
+ * this does not read; see the choice below).
  *
  * Choices made so that nothing is flagged for something that cannot be seen:
  * - only time the card says was a break or rest counts as a break. Availability and other work do not;
@@ -33,7 +34,10 @@
  *   other rest of 3 hours or more since the one before (it might have been the first part of a split rest, which is a regular rest);
  * - the start and the end of the days given are treated as the edge of what can be seen: a period is judged only where the card holds all
  *   of it, so the days at either end can miss an infringement but cannot invent one;
- * - nothing is judged for time with a crew (two drivers), whose rest rules differ (a daily rest within 30 hours, not 24).
+ * - nothing is judged for time with a crew (two drivers), whose rest rules differ (a daily rest within 30 hours, not 24);
+ * - a rest on a ferry or train may be interrupted at most twice, for an hour in all, to drive on or off, and the card records that
+ *   driving like any other. The card does not say a rest was on a ferry or train, so rests split by up to two stretches of 60 minutes
+ *   in all are joined: it can only hide a flag, never add one, and a driver who is not on a ferry is given the same benefit.
  * It has been tried only against cases written from the rules, not against a reference analysis of a real card.
  */
 
@@ -108,6 +112,8 @@ export const LIMITS = {
   reducedDailyRestsBetweenWeekly: 3,
   weeklyRestMinutes: 1440,
   weeklyRestStartMinutes: 8640,
+  ferryInterruptions: 2,
+  ferryInterruptionMinutes: 60,
   weeklyDrivingMinutes: 3360,
   fortnightlyDrivingMinutes: 5400,
 } as const;
@@ -339,7 +345,41 @@ function restRuns(timelineOf: readonly Interval[]): { runs: Run[]; dataEnd: numb
     }
   }
   close();
-  return { runs, dataEnd: last.end };
+  return { runs: joinInterrupted(runs), dataEnd: last.end };
+}
+
+/**
+ * Rests split by at most two stretches of 60 minutes in all are one rest: the interruptions a ferry or train allows. Joining only makes
+ * rests longer, so it can hide a flag and never add one.
+ */
+function joinInterrupted(runs: readonly Run[]): Run[] {
+  const out: Run[] = [];
+  let interruptions = 0;
+  let interrupted = 0;
+  for (const run of runs) {
+    const before = out.at(-1);
+    const gap = before === undefined ? Number.POSITIVE_INFINITY : run.start - before.end;
+    if (
+      before !== undefined &&
+      interruptions < LIMITS.ferryInterruptions &&
+      interrupted + gap <= LIMITS.ferryInterruptionMinutes
+    ) {
+      interruptions += 1;
+      interrupted += gap;
+      out[out.length - 1] = {
+        start: before.start,
+        end: run.end,
+        certain: before.certain && run.certain,
+        edgeStart: before.edgeStart,
+        edgeEnd: run.edgeEnd,
+      };
+    } else {
+      interruptions = 0;
+      interrupted = 0;
+      out.push(run);
+    }
+  }
+  return out;
 }
 
 /** The minutes of the days given that were with a crew of two drivers. */
@@ -412,9 +452,13 @@ function rest(timelineOf: readonly Interval[], days: readonly RuleDay[]): Findin
       lastNine = length(r) >= LIMITS.dailyRestMinutes ? r.end : undefined;
       splitSeen = false;
     } else if (length(r) >= LIMITS.dailyRestMinutes) {
+      // Only the part inside the 24 hours after the last rest counts (Article 8(2)): a rest that began too late for 9 hours to fall
+      // inside has already been reported as a missing daily rest, and is not also counted as a reduced one.
+      const inside = lastNine === undefined ? 0 : Math.min(r.end, lastNine + DAY) - r.start;
       if (
         r.certain &&
-        length(r) < LIMITS.regularDailyRestMinutes &&
+        inside >= LIMITS.dailyRestMinutes &&
+        inside < LIMITS.regularDailyRestMinutes &&
         lastNine !== undefined &&
         !splitSeen &&
         !withCrew(lastNine, r.end)

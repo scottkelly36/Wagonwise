@@ -450,6 +450,75 @@ describe('daily rest', () => {
   });
 });
 
+/** Stretches laid end to end from midnight, cut into days; the last day is filled out with work so that no rest runs to the end. */
+function chain(date: string, ...parts: [ActivityState, number][]): RuleDay[] {
+  const all: DaySegment[] = [];
+  let at = 0;
+  for (const [state, minutes] of parts) {
+    all.push(seg(at, at + minutes, state));
+    at += minutes;
+  }
+  const dayCount = Math.ceil(at / 1440);
+  all.push(seg(at, dayCount * 1440, 'work'));
+  return Array.from({ length: dayCount }, (_, i) => ({
+    date: new Date(Date.parse(`${date}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10),
+    segments: all
+      .filter((s) => s.to > i * 1440 && s.from < (i + 1) * 1440)
+      .map((s) => ({
+        ...s,
+        from: Math.max(s.from, i * 1440) - i * 1440,
+        to: Math.min(s.to, (i + 1) * 1440) - i * 1440,
+      })),
+  }));
+}
+
+describe('a rest on a ferry or train, interrupted to drive on or off', () => {
+  const daily = (restParts: [ActivityState, number][]) =>
+    restKinds(chain('2026-11-02', ['rest', 1500], ['work', 900], ...restParts, ['work', 600]));
+
+  it('is joined into one rest when it is interrupted at most twice for an hour in all', () => {
+    // Rest 4h, 30 minutes of driving, 6h 10 of rest: one rest of 10h 40 once joined.
+    expect(
+      daily([
+        ['rest', 240],
+        ['drive', 30],
+        ['rest', 370],
+      ]),
+    ).toEqual([]);
+    // Twice, for 25 and 35 minutes (an hour in all).
+    expect(
+      daily([
+        ['rest', 200],
+        ['drive', 25],
+        ['rest', 150],
+        ['drive', 35],
+        ['rest', 190],
+      ]),
+    ).toEqual([]);
+  });
+
+  it('is not joined past that: 90 minutes, or a third interruption', () => {
+    expect(
+      daily([
+        ['rest', 240],
+        ['drive', 90],
+        ['rest', 310],
+      ]),
+    ).toEqual(['daily_rest']);
+    expect(
+      daily([
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+      ]),
+    ).toEqual(['daily_rest']);
+  });
+});
+
 describe('weekly rest', () => {
   /** A day of working, 06:00 to 18:00 with a rest from 18:00 to 06:00 the day after (a regular 12 hour rest). */
   const working = (): DaySegment[] => [rest(0, 360), work(360, 1080), rest(1080, 1440)];
@@ -499,6 +568,37 @@ describe('weekly rest', () => {
       working(),
     );
     expect(restKinds(filled)).toEqual(['weekly_rest']);
+  });
+});
+
+describe('reduced daily rests by the part inside the 24 hours', () => {
+  const weekly: [ActivityState, number] = ['rest', 2000];
+  const cycles = (workMinutes: number): [ActivityState, number][] =>
+    Array.from(
+      { length: 4 },
+      () =>
+        [
+          ['work', workMinutes],
+          ['rest', 600],
+        ] as [ActivityState, number][],
+    ).flat();
+
+  it('counts a 10 hour rest that begins 14 hours in: all 10 hours are inside', () => {
+    const found = checkDrivingTime(
+      chain('2026-11-02', weekly, ...cycles(840), ['work', 300]),
+    ).findings;
+    expect(found.filter((f) => f.kind === 'reduced_daily_rests').map((f) => f.minutes)).toEqual([
+      4,
+    ]);
+    expect(found.filter((f) => f.kind === 'daily_rest')).toEqual([]);
+  });
+
+  it('does not count a 10 hour rest that begins 18 hours in: it is a missing daily rest, and is reported as that alone', () => {
+    const found = checkDrivingTime(
+      chain('2026-11-02', weekly, ...cycles(1080), ['work', 300]),
+    ).findings;
+    expect(found.filter((f) => f.kind === 'reduced_daily_rests')).toEqual([]);
+    expect(found.filter((f) => f.kind === 'daily_rest').length).toBeGreaterThan(0);
   });
 });
 
