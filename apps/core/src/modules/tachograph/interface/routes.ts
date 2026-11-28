@@ -2,6 +2,7 @@ import {
   sendMyTachographFileRequestSchema,
   tachographCompanyParamsSchema,
   tachographFileParamsSchema,
+  tachographHistoryParamsSchema,
   tachographSettingsSchema,
   uploadTachographFileRequestSchema,
 } from '@wagonwise/contracts/tachograph';
@@ -18,6 +19,7 @@ import {
   downloadFile,
   getFirmSettings,
   listFiles,
+  listHistory,
   listMine,
   sendMyFile,
   setFirmSettings,
@@ -171,6 +173,23 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
             status: 200,
             body: { latest: result.value.latest.map(row), recent: result.value.recent.map(row) },
           }
+        : failure(result.error);
+    }),
+  );
+
+  app.get('/staff/tachograph/companies/:companyId/history/:kind/:subjectId', (request, reply) =>
+    asStaff(request, reply, async (caller) => {
+      const params = tachographHistoryParamsSchema.safeParse(request.params);
+      if (!params.success) return INVALID;
+      const result = await listHistory(
+        deps.tachograph,
+        caller,
+        makeId<'CompanyId'>(params.data.companyId),
+        params.data.kind,
+        params.data.subjectId,
+      );
+      return result.ok
+        ? { status: 200, body: { files: result.value.map(row) } }
         : failure(result.error);
     }),
   );

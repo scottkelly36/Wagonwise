@@ -163,6 +163,7 @@ describe('tachograph files', () => {
         { driversMaySend: true, retentionMonths: 12 },
       ],
       ['GET', `/staff/tachograph/companies/${ACME}/files`, undefined],
+      ['GET', `/staff/tachograph/companies/${ACME}/history/driver_card/${ID}`, undefined],
       ['POST', `/staff/tachograph/companies/${ACME}/files`, unit],
       ['GET', `/staff/tachograph/companies/${ACME}/files/${ID}`, undefined],
       ['DELETE', `/staff/tachograph/companies/${ACME}/files/${ID}`, undefined],

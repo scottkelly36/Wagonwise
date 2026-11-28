@@ -487,10 +487,12 @@ download tracker works from. Scope and reasoning: `tachograph-download-scope.md`
   189 days, 83 with the card in use, also with the buffer turned so a record crosses its end. Shared record splitting is `domain/card-file-records.ts`.
 - **Retention:** the daily `prune-tachograph-files` task deletes files older than the firm's retention from the day received, never under 12 months.
   A driver deleting their account does **not** remove files they sent: the firm holds them as its own record (to be confirmed with the solicitor).
-- **Routes:** staff `GET/PUT /staff/tachograph/companies/:companyId/settings`, `GET/POST .../files`, `GET/DELETE .../files/:fileId` (the download
+- **Routes:** staff `GET/PUT /staff/tachograph/companies/:companyId/settings`, `GET/POST .../files`, `GET .../history/:kind/:subjectId` (every file for one driver card or vehicle unit), `GET/DELETE .../files/:fileId` (the download
   is the file as received, base64 over JSON, with its original name and SHA-256); driver `GET /tachograph/mine` and
   `POST /tachograph/companies/:companyId/files`. Proof against real Postgres: `composition/tachograph-end-to-end.test.ts`.
 - **Portal:** Compliance, "Tachograph files" (`pages/fleet/Tachograph.tsx`, `lib/tachograph.ts`): the tracker, upload, files received, and the firm's two choices.
+  Each name links to `pages/fleet/TachographHistory.tsx` (`/fleet/tachograph/:kind/:subjectId`): every file held for that driver card or vehicle unit, where the
+  next download stands, and for a driver what the files cover between them and any days none of them has (`coverage()`).
 - **Driver app:** More, "Send my tachograph file" (`app/tachograph.tsx`, `lib/tachograph-send.ts`, `lib/pick-card-file.ts`, `api/tachograph.ts`). Uses the
   native `expo-document-picker`, so it needs the 1.3.1 store build (1.3.0 was already out); the row and screen check `requireOptionalNativeModule('ExpoDocumentPicker')`
   and are hidden or say "update the app" on a build without it. The file is read with `fetch` and `FileReader`, so no file-system package is added.

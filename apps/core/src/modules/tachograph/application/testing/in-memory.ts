@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   type CompanyId,
   type DriverId,
+  type FileKind,
   type FileSummary,
   type FirmSettings,
   type NewFile,
@@ -87,6 +88,20 @@ export class InMemoryFiles implements FileRepository {
     return Promise.resolve(
       this.forCompany(companyId)
         .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())
+        .slice(0, limit)
+        .map((f) => this.summary(f)),
+    );
+  }
+
+  forSubject(
+    companyId: CompanyId,
+    kind: FileKind,
+    subjectId: string,
+    limit: number,
+  ): Promise<FileSummary[]> {
+    return Promise.resolve(
+      this.forCompany(companyId)
+        .filter((f) => f.kind === kind && (f.driverId ?? f.vehicleId) === subjectId)
         .slice(0, limit)
         .map((f) => this.summary(f)),
     );

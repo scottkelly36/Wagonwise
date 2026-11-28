@@ -1,10 +1,13 @@
 import {
   tachographFileDownloadSchema,
   tachographFilesResponseSchema,
+  tachographHistoryResponseSchema,
   tachographSettingsSchema,
   tachographStoredSchema,
   type TachographFileDownload,
   type TachographFilesResponse,
+  type TachographHistoryResponse,
+  type TachographKind,
   type TachographSettingsDto,
   type UploadTachographFileRequest,
 } from '@wagonwise/contracts/tachograph';
@@ -87,4 +90,20 @@ export async function deleteTachographFile(
     authorization: bearer(accessToken),
   });
   throwUnlessSuccess(status, json, [204]);
+}
+
+/** Every file held for one driver card or one vehicle unit, newest download first. */
+export async function listTachographHistory(
+  accessToken: string,
+  companyId: string,
+  kind: TachographKind,
+  subjectId: string,
+): Promise<TachographHistoryResponse> {
+  const { status, json } = await requestJson(
+    'GET',
+    `${base(companyId)}/history/${kind}/${encodeURIComponent(subjectId)}`,
+    { authorization: bearer(accessToken) },
+  );
+  throwUnlessSuccess(status, json, [200]);
+  return tachographHistoryResponseSchema.parse(json);
 }

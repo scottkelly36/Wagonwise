@@ -151,6 +151,22 @@ export class PostgresFileRepository implements FileRepository {
     return rows.map(toSummary);
   }
 
+  async forSubject(
+    companyId: CompanyId,
+    kind: FileKind,
+    subjectId: string,
+    limit: number,
+  ): Promise<FileSummary[]> {
+    const { rows } = await sql<SummaryRow>`
+      select ${SUMMARY_COLUMNS} from tachograph.files
+      where company_id = ${companyId} and kind = ${kind}
+        and coalesce(driver_id, vehicle_id) = ${subjectId}
+      order by downloaded_on desc, uploaded_at desc
+      limit ${limit}
+    `.execute(this.db);
+    return rows.map(toSummary);
+  }
+
   async find(companyId: CompanyId, fileId: string): Promise<StoredFile | null> {
     const { rows } = await sql<SummaryRow & { data: Buffer; sha256: string }>`
       select ${SUMMARY_COLUMNS}, data, sha256 from tachograph.files

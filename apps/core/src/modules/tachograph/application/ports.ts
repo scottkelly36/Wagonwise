@@ -1,6 +1,7 @@
 import type {
   CompanyId,
   DriverId,
+  FileKind,
   FileSummary,
   FirmSettings,
   NewFile,
@@ -59,6 +60,13 @@ export interface FileRepository {
   latestPerSubject(companyId: CompanyId): Promise<FileSummary[]>;
   /** The company's newest files of all, newest first. */
   recent(companyId: CompanyId, limit: number): Promise<FileSummary[]>;
+  /** Every file the company holds for one driver card or one vehicle unit, newest download first, up to `limit`. */
+  forSubject(
+    companyId: CompanyId,
+    kind: FileKind,
+    subjectId: string,
+    limit: number,
+  ): Promise<FileSummary[]>;
   find(companyId: CompanyId, fileId: string): Promise<StoredFile | null>;
   remove(companyId: CompanyId, fileId: string): Promise<boolean>;
   /** The day of the driver's newest card file held by the company. Reads in the driver's own scope. */

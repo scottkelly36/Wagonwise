@@ -187,6 +187,21 @@ export async function listFiles(
   });
 }
 
+/** The most files one driver's or vehicle's history lists. A driver downloaded every 28 days has about 13 a year. */
+export const HISTORY_FILES = 500;
+
+/** Every file held for one driver card or one vehicle unit, newest download first: the history behind the tracker's latest line. */
+export async function listHistory(
+  deps: Pick<TachographDeps, 'files'>,
+  caller: StaffCaller,
+  companyId: CompanyId,
+  kind: FileKind,
+  subjectId: string,
+): Promise<Result<FileSummary[], Forbidden>> {
+  if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
+  return ok(await deps.files.forSubject(companyId, kind, subjectId, HISTORY_FILES));
+}
+
 /** The file exactly as it was received, so it can be handed on unaltered. */
 export async function downloadFile(
   deps: Pick<TachographDeps, 'files'>,

@@ -6,7 +6,6 @@ import {
   MAX_TACHOGRAPH_FILE_BYTES,
   MAX_RETENTION_MONTHS,
   MIN_RETENTION_MONTHS,
-  type TachographActivityInfo,
   type TachographCardInfo,
   type TachographFileRow,
   type TachographKind,
@@ -14,18 +13,20 @@ import {
 } from '@wagonwise/contracts/tachograph';
 import type { DriverLinkDto } from '@wagonwise/contracts/fleet';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import * as fleetApi from '../../api/fleet';
 import * as tachographApi from '../../api/tachograph';
 import { Badge, type BadgeTone } from '../../components/Badge';
 import { CompanySelect } from '../../components/CompanySelect';
 import { DataTable, type Column } from '../../components/DataTable';
-import { useConfirm, useNotify } from '../../components/feedback-context';
+import { useNotify } from '../../components/feedback-context';
 import { driverDisplayName } from '../../lib/driver-name';
 import { ownDriverState } from '../../lib/own-driver';
 import { ukToday } from '../../lib/money';
 import {
-  base64ToBlob,
+  activityText,
+  dayText,
   dueText,
   fileToBase64,
   cardFlagCounts,
@@ -40,6 +41,7 @@ import { holds, isPlatform } from '../../state/access';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
 import { useWorkingCompany } from '../../state/working-company-store';
 import { staffErrorMessage } from '../staff/messages';
+import { FILES_KEY, HISTORY_KEY, useTachographFileActions } from './tachograph-file-actions';
 
 const TONES: Record<TrackerRow['status']['state'], BadgeTone> = {
   overdue: 'danger',
@@ -51,21 +53,6 @@ const KIND_LABELS: Record<TachographKind, string> = {
   driver_card: 'Driver card',
   vehicle_unit: 'Vehicle unit',
 };
-
-/** The period a card file holds records for and the days the card was in use in it: from the card file, not the legal record. */
-function activityText(activity: TachographActivityInfo): string {
-  const days = activity.workDays === 1 ? '1 day' : `${activity.workDays} days`;
-  return `${dayText(activity.from)} to ${dayText(activity.to)}, with driving, work or availability on ${days}`;
-}
-
-function dayText(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
 /**
  * Tachograph downloads: a copy of each driver card and vehicle unit download, kept as received, and a tracker of when the next one is
@@ -82,9 +69,8 @@ export function Tachograph() {
   const companyId = everyCompany ? selectedCompanyId || undefined : me?.companyId;
   const queryClient = useQueryClient();
   const notify = useNotify();
-  const ask = useConfirm();
 
-  const filesKey = ['tachograph-files', companyId] as const;
+  const filesKey = [FILES_KEY, companyId] as const;
   const files = useQuery({
     queryKey: filesKey,
     queryFn: () =>
@@ -128,35 +114,7 @@ export function Tachograph() {
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
   };
 
-  const save = (file: TachographFileRow) =>
-    withAccessToken((token) =>
-      tachographApi.getTachographFile(token, companyId as string, file.id),
-    ).then((got) => {
-      const url = URL.createObjectURL(base64ToBlob(got.dataBase64));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = got.fileName;
-      link.click();
-      URL.revokeObjectURL(url);
-    });
-  const download = useMutation({ mutationFn: save });
-  const remove = useMutation({
-    mutationFn: (file: TachographFileRow) =>
-      withAccessToken((token) =>
-        tachographApi.deleteTachographFile(token, companyId as string, file.id),
-      ),
-    onSuccess: () => {
-      notify('File deleted');
-      void queryClient.invalidateQueries({ queryKey: filesKey });
-    },
-  });
-  const confirmRemove = (file: TachographFileRow) =>
-    void ask({
-      message: `Delete ${file.fileName}? You may need to produce this record for 12 months, and it cannot be got back.`,
-      confirmLabel: 'Delete file',
-    }).then((ok) => {
-      if (ok) remove.mutate(file);
-    });
+  const { download, remove, confirmRemove } = useTachographFileActions(companyId);
 
   if (!canManage) {
     return (
@@ -174,7 +132,10 @@ export function Tachograph() {
       sortValue: (r) => r.name,
       cell: (r) => (
         <>
-          {r.name} <span className="text-muted">({KIND_LABELS[r.kind].toLowerCase()})</span>
+          <Link to={`/fleet/tachograph/${r.kind}/${encodeURIComponent(r.subjectId)}`}>
+            {r.name}
+          </Link>{' '}
+          <span className="text-muted">({KIND_LABELS[r.kind].toLowerCase()})</span>
           {r.activity !== undefined && (
             <div className="text-muted" data-testid={`activity-${r.subjectId}`}>
               Records in the file: {activityText(r.activity)}
@@ -261,7 +222,21 @@ export function Tachograph() {
   ];
 
   const recentColumns: Column<TachographFileRow>[] = [
-    { key: 'name', header: 'For', sortValue: nameOf, cell: nameOf },
+    {
+      key: 'name',
+      header: 'For',
+      sortValue: nameOf,
+      cell: (f) => {
+        const subjectId = f.kind === 'driver_card' ? f.driverId : f.vehicleId;
+        return subjectId === undefined ? (
+          nameOf(f)
+        ) : (
+          <Link to={`/fleet/tachograph/${f.kind}/${encodeURIComponent(subjectId)}`}>
+            {nameOf(f)}
+          </Link>
+        );
+      },
+    },
     {
       key: 'file',
       header: 'File',
@@ -410,6 +385,7 @@ export function Tachograph() {
                       : 'File saved',
                   );
                   void queryClient.invalidateQueries({ queryKey: filesKey });
+                  void queryClient.invalidateQueries({ queryKey: [HISTORY_KEY, companyId] });
                 }}
               />
 
