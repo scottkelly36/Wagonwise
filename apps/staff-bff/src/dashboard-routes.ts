@@ -33,6 +33,7 @@ import { hoursCompanyParamsSchema, hoursSettingsSchema } from '@wagonwise/contra
 import {
   tachographCompanyParamsSchema,
   tachographFileParamsSchema,
+  tachographHistoryParamsSchema,
   tachographSettingsSchema,
   uploadTachographFileRequestSchema,
 } from '@wagonwise/contracts/tachograph';
@@ -671,6 +672,11 @@ const FORWARDS: readonly Forward[] = [
     method: 'GET',
     path: '/staff/tachograph/companies/:companyId/files',
     params: tachographCompanyParamsSchema,
+  },
+  {
+    method: 'GET',
+    path: '/staff/tachograph/companies/:companyId/history/:kind/:subjectId',
+    params: tachographHistoryParamsSchema,
   },
   {
     method: 'POST',

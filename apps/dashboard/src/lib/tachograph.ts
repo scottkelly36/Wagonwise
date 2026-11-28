@@ -219,3 +219,77 @@ export function fileToBase64(file: Blob): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** A day as a person reads it: "2 Nov 2026". Record days are UTC days. */
+export function dayText(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** The period a card file holds records for and the days the card was in use in it: from the card file, not the legal record. */
+export function activityText(activity: TachographActivityInfo): string {
+  const days = activity.workDays === 1 ? '1 day' : `${activity.workDays} days`;
+  return `${dayText(activity.from)} to ${dayText(activity.to)}, with driving, work or availability on ${days}`;
+}
+
+/** A run of days none of the files we hold has a record for, first and last day both included. */
+export interface CoverageGap {
+  readonly from: string;
+  readonly to: string;
+  readonly days: number;
+}
+
+/** What the files we hold for one driver card cover between them. */
+export interface Coverage {
+  /** The first and last day any readable file has a record for. */
+  readonly from: string;
+  readonly to: string;
+  /** Days between them that no readable file has a record for, oldest first. */
+  readonly gaps: readonly CoverageGap[];
+  /** How many files could not be read for their dates, and so are left out of this. */
+  readonly unread: number;
+}
+
+const dayNumber = (isoDate: string): number =>
+  Math.floor(Date.parse(`${isoDate}T00:00:00Z`) / DAY_MS);
+const isoOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The days the files we hold for a driver card have records for, put together (files overlap: a card holds about a month, and it is
+ * downloaded about as often), and any run of days in between that none of them has. A card file holds a record for every day, a
+ * day of rest included, so a gap is days no file we hold covers: a download missing, or deleted. It works only from the files that
+ * read, and is from the card files, not the legal record. `undefined` when no file read.
+ */
+export function coverage(files: readonly TachographFileRow[]): Coverage | undefined {
+  const spans = files
+    .flatMap((f) =>
+      f.activity === undefined
+        ? []
+        : [{ from: dayNumber(f.activity.from), to: dayNumber(f.activity.to) }],
+    )
+    .sort((a, b) => a.from - b.from);
+  const unread = files.filter((f) => f.activity === undefined).length;
+  const first = spans[0];
+  if (first === undefined) return undefined;
+  const gaps: CoverageGap[] = [];
+  let reach = first.to;
+  for (const span of spans.slice(1)) {
+    if (span.from > reach + 1) {
+      gaps.push({ from: isoOf(reach + 1), to: isoOf(span.from - 1), days: span.from - reach - 1 });
+    }
+    reach = Math.max(reach, span.to);
+  }
+  return { from: isoOf(first.from), to: isoOf(reach), gaps, unread };
+}
+
+/** "No file has records for 14 Oct 2026 to 20 Oct 2026 (7 days)". */
+export function gapText(gap: CoverageGap): string {
+  const days = gap.days === 1 ? '1 day' : `${gap.days} days`;
+  return gap.days === 1
+    ? `${dayText(gap.from)} (${days})`
+    : `${dayText(gap.from)} to ${dayText(gap.to)} (${days})`;
+}

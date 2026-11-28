@@ -71,6 +71,12 @@ export function downloadStatus(
 }
 
 export const tachographCompanyParamsSchema = z.object({ companyId: z.string().min(1) });
+/** `GET /staff/tachograph/companies/:companyId/history/:kind/:subjectId`: every file held for one driver card or one vehicle unit. */
+export const tachographHistoryParamsSchema = z.object({
+  companyId: z.string().min(1),
+  kind: tachographKindSchema,
+  subjectId: z.string().min(1),
+});
 export const tachographFileParamsSchema = z.object({
   companyId: z.string().min(1),
   fileId: z.uuid(),
@@ -176,6 +182,12 @@ export const tachographFilesResponseSchema = z.object({
   recent: z.array(tachographFileRowSchema),
 });
 export type TachographFilesResponse = z.infer<typeof tachographFilesResponseSchema>;
+
+/** Every file held for one driver card or one vehicle unit, newest download first. */
+export const tachographHistoryResponseSchema = z.object({
+  files: z.array(tachographFileRowSchema),
+});
+export type TachographHistoryResponse = z.infer<typeof tachographHistoryResponseSchema>;
 
 /** `GET /staff/tachograph/companies/:companyId/files/:fileId`: the file exactly as it was received, base64 over JSON. */
 export const tachographFileDownloadSchema = z.object({

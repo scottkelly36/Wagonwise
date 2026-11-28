@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   cardFlagCounts,
   cardFlagText,
+  coverage,
   cardFlags,
   daysToExpiry,
   downloadCounts,
   namesCouldMatch,
   dueText,
+  gapText,
   needsAction,
   sizeText,
   STATE_LABELS,
@@ -217,5 +219,59 @@ describe('what a card file says about the activity on it', () => {
       TODAY,
     );
     expect(rows[0]?.activity).toBeUndefined();
+  });
+});
+
+describe('what the files held for a driver card cover between them', () => {
+  const span = (id: string, from: string, to: string) =>
+    file({ id, activity: { from, to, workDays: 1 } });
+
+  it('is nothing when no file read', () => {
+    expect(coverage([])).toBeUndefined();
+    expect(coverage([file({ id: 'a' })])).toBeUndefined();
+  });
+
+  it('joins files that overlap or run on from one another, in whatever order they come', () => {
+    expect(
+      coverage([
+        span('c', '2026-11-01', '2026-11-25'),
+        span('a', '2026-09-01', '2026-09-30'),
+        span('b', '2026-09-28', '2026-10-31'),
+      ]),
+    ).toEqual({ from: '2026-09-01', to: '2026-11-25', gaps: [], unread: 0 });
+  });
+
+  it('finds the days between two files that no file has', () => {
+    const found = coverage([
+      span('a', '2026-09-01', '2026-09-30'),
+      span('b', '2026-10-04', '2026-10-31'),
+      span('c', '2026-11-01', '2026-11-25'),
+      span('d', '2026-11-20', '2026-11-26'),
+    ]);
+    expect(found?.gaps).toEqual([{ from: '2026-10-01', to: '2026-10-03', days: 3 }]);
+    expect(found?.to).toBe('2026-11-26');
+  });
+
+  it('finds a gap of one day, and is not fooled by a short file inside a long one', () => {
+    expect(
+      coverage([
+        span('a', '2026-09-01', '2026-10-31'),
+        span('b', '2026-09-10', '2026-09-12'),
+        span('c', '2026-11-02', '2026-11-10'),
+      ])?.gaps,
+    ).toEqual([{ from: '2026-11-01', to: '2026-11-01', days: 1 }]);
+  });
+
+  it('counts files that did not read, and leaves them out', () => {
+    expect(
+      coverage([span('a', '2026-09-01', '2026-09-30'), file({ id: 'x' }), file({ id: 'y' })]),
+    ).toEqual({ from: '2026-09-01', to: '2026-09-30', gaps: [], unread: 2 });
+  });
+
+  it('says a gap in words', () => {
+    expect(gapText({ from: '2026-10-01', to: '2026-10-03', days: 3 })).toBe(
+      '1 Oct 2026 to 3 Oct 2026 (3 days)',
+    );
+    expect(gapText({ from: '2026-11-01', to: '2026-11-01', days: 1 })).toBe('1 Nov 2026 (1 day)');
   });
 });

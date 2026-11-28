@@ -345,6 +345,28 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
     expect(wrong.statusCode).toBe(404);
     const listed = jsonOf<Listed>(await files(MANAGER));
     expect(listed.latest.map((f) => f.kind).sort()).toEqual(['driver_card', 'vehicle_unit']);
+
+    // The history of one driver card or one vehicle unit, for the firm's managers only.
+    const history = (kind: string, subject: string, who = MANAGER, company = ACME) =>
+      app.inject({
+        method: 'GET',
+        url: `/staff/tachograph/companies/${company}/history/${kind}/${subject}`,
+        ...as(who),
+      });
+    expect(
+      jsonOf<{ files: { kind: string; driverId?: string }[] }>(await history('driver_card', SAM))
+        .files,
+    ).toMatchObject([{ kind: 'driver_card', driverId: SAM }]);
+    expect(
+      jsonOf<{ files: object[] }>(await history('vehicle_unit', SAM_VEHICLE)).files,
+    ).toHaveLength(1);
+    expect(jsonOf<{ files: object[] }>(await history('driver_card', KIM)).files).toEqual([]);
+    expect((await history('driver_card', SAM, DISPATCHER)).statusCode).toBe(403);
+    expect((await history('driver_card', SAM, RIVAL)).statusCode).toBe(403);
+    expect(
+      jsonOf<{ files: object[] }>(await history('driver_card', SAM, RIVAL, BETA)).files,
+    ).toEqual([]);
+    expect((await history('tractor', SAM)).statusCode).toBe(400);
   });
 
   it("refuses a driver sending for someone else, to a firm they do not drive for, or past the firm's door", async () => {

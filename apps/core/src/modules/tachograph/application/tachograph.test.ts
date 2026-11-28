@@ -8,6 +8,7 @@ import {
   deleteFile,
   downloadFile,
   listFiles,
+  listHistory,
   listMine,
   sendMyFile,
   setFirmSettings,
@@ -173,6 +174,48 @@ describe('the office reads and removes files', () => {
     const r = await listFiles(deps, manager, ACME);
     expect(r.ok && r.value.latest.map((f) => f.downloadedOn)).toEqual(['2026-11-24']);
     expect(r.ok && r.value.recent).toHaveLength(2);
+  });
+
+  it("lists every file held for one driver, newest download first, and not another driver's or a vehicle's", async () => {
+    const deps = build();
+    deps.roster.drivers.add(`${ACME}|kim`);
+    const at = (day: string, body: string) => ({
+      ...card,
+      downloadedOn: day,
+      dataBase64: Buffer.from(body).toString('base64'),
+    });
+    await uploadFile(deps, manager, STAFF, ACME, at('2026-10-20', 'a'));
+    await uploadFile(deps, manager, STAFF, ACME, at('2026-11-17', 'b'));
+    await uploadFile(deps, manager, STAFF, ACME, at('2026-09-22', 'c'));
+    await uploadFile(deps, manager, STAFF, ACME, { ...at('2026-11-18', 'd'), driverId: 'kim' });
+    await uploadFile(deps, manager, STAFF, ACME, {
+      kind: 'vehicle_unit',
+      vehicleId: 'veh-1',
+      fileName: 'V.ddd',
+      downloadedOn: '2026-11-19',
+      dataBase64: b64,
+    });
+    const r = await listHistory(deps, manager, ACME, 'driver_card', SAM);
+    expect(r.ok && r.value.map((f) => f.downloadedOn)).toEqual([
+      '2026-11-17',
+      '2026-10-20',
+      '2026-09-22',
+    ]);
+    const unit = await listHistory(deps, manager, ACME, 'vehicle_unit', 'veh-1');
+    expect(unit.ok && unit.value).toHaveLength(1);
+    const none = await listHistory(deps, manager, ACME, 'driver_card', 'nobody');
+    expect(none).toEqual({ ok: true, value: [] });
+  });
+
+  it('keeps the history to whoever manages that company', async () => {
+    const deps = build();
+    await uploadFile(deps, manager, STAFF, ACME, card);
+    for (const caller of [dispatcher, rival]) {
+      expect(await listHistory(deps, caller, ACME, 'driver_card', SAM)).toEqual({
+        ok: false,
+        error: { tag: 'Forbidden' },
+      });
+    }
   });
 
   it('gives back the file as received, and deletes it', async () => {
