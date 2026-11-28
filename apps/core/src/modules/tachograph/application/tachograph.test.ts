@@ -464,15 +464,20 @@ describe("a driver's days, read from the card files held", () => {
     const deps = build();
     await send(deps, '2026-11-06', [off('2026-11-01'), worked('2026-11-02'), worked('2026-11-03')]);
     const r = await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30');
-    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-01', '2026-11-02', '2026-11-03']);
-    const day = r.ok ? r.value[1] : undefined;
+    expect(r.ok && r.value.days.map((d) => d.date)).toEqual([
+      '2026-11-01',
+      '2026-11-02',
+      '2026-11-03',
+    ]);
+    const day = r.ok ? r.value.days[1] : undefined;
     expect(day?.cardNumber).toBe('1000000000001234');
     expect(day?.segments).toEqual([
-      { from: 60, to: 600, state: 'drive', manual: false },
-      { from: 600, to: 1440, state: 'rest', manual: false },
+      { from: 60, to: 330, state: 'drive', manual: false, exceeds: [] },
+      { from: 330, to: 600, state: 'drive', manual: false, exceeds: ['continuous_driving'] },
+      { from: 600, to: 1440, state: 'rest', manual: false, exceeds: [] },
     ]);
-    expect(r.ok && r.value[0]?.segments).toEqual([
-      { from: 0, to: 1440, state: 'rest', manual: true },
+    expect(r.ok && r.value.days[0]?.segments).toEqual([
+      { from: 0, to: 1440, state: 'rest', manual: true, exceeds: [] },
     ]);
   });
 
@@ -485,10 +490,14 @@ describe("a driver's days, read from the card files held", () => {
       worked('2026-11-05'),
     ]);
     const r = await listActivity(deps, manager, ACME, SAM, '2026-11-02', '2026-11-04');
-    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
+    expect(r.ok && r.value.days.map((d) => d.date)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+    ]);
     const files = deps.files.stored.map((f) => f.id);
-    expect(r.ok && r.value.map((d) => d.fileId)).toEqual([files[0], files[1], files[1]]);
-    expect(r.ok && r.value[1]?.segments?.[0]?.state).toBe('drive');
+    expect(r.ok && r.value.days.map((d) => d.fileId)).toEqual([files[0], files[1], files[1]]);
+    expect(r.ok && r.value.days[1]?.segments?.[0]?.state).toBe('drive');
   });
 
   it("does not mix in another driver's files, and has nothing for a driver with none", async () => {
@@ -497,7 +506,7 @@ describe("a driver's days, read from the card files held", () => {
     await send(deps, '2026-11-06', [worked('2026-11-02')], { driverId: 'kim' });
     expect(await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30')).toEqual({
       ok: true,
-      value: [],
+      value: { days: [], findings: [], weeks: [] },
     });
   });
 
@@ -508,7 +517,41 @@ describe("a driver's days, read from the card files held", () => {
     if (stored !== undefined) deps.files.stored[0] = { ...stored, activity: undefined };
     await uploadFile(deps, manager, STAFF, ACME, card); // bytes that are not a card file
     const r = await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30');
-    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-02']);
+    expect(r.ok && r.value.days.map((d) => d.date)).toEqual(['2026-11-02']);
+  });
+
+  it('lists the driving that went past a limit, for the days asked about only, and reads the days before for it', async () => {
+    const deps = build();
+    // 9 hours of driving from 01:00 with no break on each of the 2nd and 3rd, and a day off between.
+    await send(deps, '2026-11-06', [worked('2026-11-02'), off('2026-11-03'), worked('2026-11-04')]);
+    const all = await listActivity(deps, manager, ACME, SAM, '2026-11-02', '2026-11-30');
+    expect(all.ok && all.value.findings).toEqual([
+      {
+        kind: 'continuous_driving',
+        date: '2026-11-02',
+        minute: 330,
+        minutes: 540,
+        limitMinutes: 270,
+      },
+      {
+        kind: 'continuous_driving',
+        date: '2026-11-04',
+        minute: 330,
+        minutes: 540,
+        limitMinutes: 270,
+      },
+    ]);
+    expect(all.ok && all.value.weeks).toEqual([
+      { weekStart: '2026-11-02', drivingMinutes: 1080, daysWithRecords: 3 },
+    ]);
+    // Asked about the 4th only: its own finding, and the week it is in; not the 2nd's.
+    const later = await listActivity(deps, manager, ACME, SAM, '2026-11-04', '2026-11-04');
+    expect(later.ok && later.value.findings.map((f) => f.date)).toEqual(['2026-11-04']);
+    expect(later.ok && later.value.days.map((d) => d.date)).toEqual(['2026-11-04']);
+    expect(later.ok && later.value.weeks).toHaveLength(1);
+    // Asked about the 5th on: no finding, and no week without a day of it.
+    const after = await listActivity(deps, manager, ACME, SAM, '2026-11-09', '2026-11-12');
+    expect(after).toEqual({ ok: true, value: { days: [], findings: [], weeks: [] } });
   });
 
   it('is for whoever manages that company, and no one else', async () => {

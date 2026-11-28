@@ -301,9 +301,10 @@ export function Tachograph() {
         This page only knows about files sent to WagonWise. From a driver card file it reads the
         card number, the holder's name, the day the card runs out, and the first and last day with
         records and how many of those days the card was used. Open a driver to see each day's
-        driving, work, availability and rest, read from the file when you look; none of that is
-        stored apart from the file. A download you made and have not uploaded here does not appear,
-        and a tick here is not a statement that you are meeting your duties.
+        driving, work, availability and rest, read from the file when you look, with driving past a
+        limit marked as a possible infringement; none of that is stored apart from the file. A
+        download you made and have not uploaded here does not appear, and a tick here is not a
+        statement that you are meeting your duties.
       </p>
 
       {everyCompany && (

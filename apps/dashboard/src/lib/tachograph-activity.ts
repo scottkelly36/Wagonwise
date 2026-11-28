@@ -1,5 +1,7 @@
 import type {
   TachographActivityDay,
+  TachographFinding,
+  TachographWeek,
   TachographActivityState,
   TachographDaySegment,
 } from '@wagonwise/contracts/tachograph';
@@ -35,10 +37,16 @@ export function clockText(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
+const EXCEEDS_TEXT = {
+  continuous_driving: 'past 4h 30 of driving without a break that counts',
+  daily_driving: 'past the daily driving limit',
+} as const;
+
 /** What a stretch of a day says, for a hover or a screen reader: "Driving 08:15 to 10:30 (2h 15)". */
 export function segmentText(segment: TachographDaySegment): string {
   const entered = segment.manual ? ', entered by hand with the card out' : '';
-  return `${STATE_NAMES[segment.state]} ${clockText(segment.from)} to ${clockText(segment.to)} (${durationText(segment.to - segment.from)})${entered}`;
+  const over = (segment.exceeds ?? []).map((e) => `, ${EXCEEDS_TEXT[e]}`).join('');
+  return `${STATE_NAMES[segment.state]} ${clockText(segment.from)} to ${clockText(segment.to)} (${durationText(segment.to - segment.from)})${entered}${over}`;
 }
 
 export type DayTotals = Readonly<Record<TachographActivityState, number>>;
@@ -106,3 +114,42 @@ export function cardNumbersIn(days: readonly TachographActivityDay[]): string[] 
   const numbers = new Set(days.flatMap((d) => (d.cardNumber === undefined ? [] : [d.cardNumber])));
   return numbers.size > 1 ? [...numbers].sort() : [];
 }
+
+/** Whether any of the day's driving is past a limit. */
+export function hasExcess(day: TachographActivityDay): boolean {
+  return (day.segments ?? []).some((s) => (s.exceeds ?? []).length > 0);
+}
+
+const dateText = (isoDate: string): string =>
+  new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+/**
+ * A possible infringement in plain words. It says what the card file shows and what the limit is; it does not say a rule was broken,
+ * which only the legal record, read by someone trained to, can.
+ */
+export function findingText(f: TachographFinding): string {
+  const driving = durationText(f.minutes);
+  const limit = durationText(f.limitMinutes);
+  switch (f.kind) {
+    case 'continuous_driving':
+      return `${dateText(f.date)}: ${driving} of driving with no break that counts (limit ${limit}), over the limit from ${clockText(f.minute)}`;
+    case 'daily_driving':
+      return `${dateText(f.date)}: ${driving} of driving between daily rests (limit ${limit}${f.limitMinutes === 540 ? ', the two 10-hour days this week already used' : ''}), over the limit from ${clockText(f.minute)}`;
+    case 'weekly_driving':
+      return `Week of ${dateText(f.date)}: ${driving} of driving in the week (limit ${limit})`;
+    case 'fortnightly_driving':
+      return `Weeks of ${dateText(f.date)} and the week after: ${driving} of driving in the two weeks (limit ${limit})`;
+  }
+}
+
+/** A fixed week's driving as a line: "Week of 2 Nov: 41h 20 driving (5 of 7 days have records)". */
+export function weekText(w: TachographWeek): string {
+  return `Week of ${dateText(w.weekStart)}: ${durationText(w.drivingMinutes)} driving (${w.daysWithRecords} of 7 days have records)`;
+}
+
+/** The weekly driving limit, in minutes, for colouring a week's total. */
+export const WEEKLY_LIMIT_MINUTES = 3360;

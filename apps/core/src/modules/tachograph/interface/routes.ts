@@ -197,13 +197,19 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
         ? {
             status: 200,
             body: {
-              days: result.value.map((d) => ({
+              days: result.value.days.map((d) => ({
                 date: d.date,
                 distanceKm: d.distanceKm,
                 fileId: d.fileId,
                 ...(d.cardNumber === undefined ? {} : { cardNumber: d.cardNumber }),
-                segments: d.segments ?? null,
+                segments:
+                  d.segments?.map(({ exceeds, ...s }) => ({
+                    ...s,
+                    ...(exceeds.length === 0 ? {} : { exceeds }),
+                  })) ?? null,
               })),
+              findings: result.value.findings,
+              weeks: result.value.weeks,
             },
           }
         : failure(result.error);

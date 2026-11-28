@@ -7,8 +7,11 @@ import {
   dayTotals,
   daysNewestFirst,
   durationText,
+  findingText,
+  hasExcess,
   segmentText,
   stepWindow,
+  weekText,
   windowEndingOn,
 } from './tachograph-activity';
 
@@ -104,5 +107,89 @@ describe('cardNumbersIn', () => {
 
   it('lists the card numbers when the days come from more than one', () => {
     expect(cardNumbersIn([day('B2'), day('A1'), day('B2')])).toEqual(['A1', 'B2']);
+  });
+});
+
+describe('possible infringements in words', () => {
+  it('says each kind with what was driven, the limit and where it went past', () => {
+    expect(
+      findingText({
+        kind: 'continuous_driving',
+        date: '2026-11-04',
+        minute: 330,
+        minutes: 540,
+        limitMinutes: 270,
+      }),
+    ).toBe(
+      '4 Nov: 9h of driving with no break that counts (limit 4h 30), over the limit from 05:30',
+    );
+    expect(
+      findingText({
+        kind: 'daily_driving',
+        date: '2026-11-04',
+        minute: 900,
+        minutes: 610,
+        limitMinutes: 600,
+      }),
+    ).toBe('4 Nov: 10h 10 of driving between daily rests (limit 10h), over the limit from 15:00');
+    expect(
+      findingText({
+        kind: 'daily_driving',
+        date: '2026-11-06',
+        minute: 900,
+        minutes: 560,
+        limitMinutes: 540,
+      }),
+    ).toContain('the two 10-hour days this week already used');
+    expect(
+      findingText({
+        kind: 'weekly_driving',
+        date: '2026-11-02',
+        minute: 0,
+        minutes: 3395,
+        limitMinutes: 3360,
+      }),
+    ).toBe('Week of 2 Nov: 56h 35 of driving in the week (limit 56h)');
+    expect(
+      findingText({
+        kind: 'fortnightly_driving',
+        date: '2026-11-02',
+        minute: 0,
+        minutes: 5670,
+        limitMinutes: 5400,
+      }),
+    ).toBe('Weeks of 2 Nov and the week after: 94h 30 of driving in the two weeks (limit 90h)');
+  });
+
+  it('says a week and how many of its days there are records for', () => {
+    expect(weekText({ weekStart: '2026-11-02', drivingMinutes: 2480, daysWithRecords: 5 })).toBe(
+      'Week of 2 Nov: 41h 20 driving (5 of 7 days have records)',
+    );
+  });
+
+  it('says what a marked stretch is past on the hover', () => {
+    expect(
+      segmentText({
+        from: 330,
+        to: 600,
+        state: 'drive',
+        manual: false,
+        exceeds: ['continuous_driving'],
+      }),
+    ).toBe('Driving 05:30 to 10:00 (4h 30), past 4h 30 of driving without a break that counts');
+  });
+
+  it('knows a day with driving past a limit', () => {
+    const base = { date: '2026-11-02', distanceKm: 0, fileId: 'f' };
+    expect(
+      hasExcess({ ...base, segments: [{ from: 0, to: 60, state: 'drive', manual: false }] }),
+    ).toBe(false);
+    expect(
+      hasExcess({
+        ...base,
+        segments: [{ from: 0, to: 60, state: 'drive', manual: false, exceeds: ['daily_driving'] }],
+      }),
+    ).toBe(true);
+    expect(hasExcess({ ...base, segments: null })).toBe(false);
   });
 });

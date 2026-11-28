@@ -494,7 +494,10 @@ download tracker works from. Scope and reasoning: `tachograph-download-scope.md`
   Each name links to `pages/fleet/TachographHistory.tsx` (`/fleet/tachograph/:kind/:subjectId`): every file held for that driver card or vehicle unit, where the
   next download stands, and for a driver what the files cover between them and any days none of them has (`coverage()`), then **Days**
   (`pages/fleet/ActivityDays.tsx`, `lib/tachograph-activity.ts`): a fortnight of 24-hour bars, read from the stored bytes when opened by
-  `GET .../activity/:driverId?from=&to=` (`readCardDays`, `daySegments`); nothing but the period and day count is stored.
+  `GET .../activity/:driverId?from=&to=` (`readCardDays`, `daySegments`); nothing but the period and day count is stored. The same call checks the driving
+  against the limits (`domain/driving-rules.ts`: continuous, daily, weekly, fortnightly, assimilated rules) and returns the marked days, the
+  possible infringements and the weeks; the rules, what they leave out and the choices that keep them from flagging what cannot be seen are
+  in that file's header.
 - **Driver app:** More, "Send my tachograph file" (`app/tachograph.tsx`, `lib/tachograph-send.ts`, `lib/pick-card-file.ts`, `api/tachograph.ts`). Uses the
   native `expo-document-picker`, so it needs the 1.3.1 store build (1.3.0 was already out); the row and screen check `requireOptionalNativeModule('ExpoDocumentPicker')`
   and are hidden or say "update the app" on a build without it. The file is read with `fetch` and `FileReader`, so no file-system package is added.

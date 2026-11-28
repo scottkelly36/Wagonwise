@@ -137,3 +137,11 @@ and the solicitor.
   contract test guards against.
 - When password, Google and Apple sign-in ships (on hold until after the app release): add Google and Apple as sign-in services,
   the email address as the sign-in, and a note that passwords are stored scrambled.
+
+**Checking the days against the driving limits (2026-11-28, no migration):** the same page now marks driving that is past 4 hours 30 without a
+break, the daily limit, or the weekly and fortnightly limits as a "possible infringement", on the bars, in a list and in a week-by-week line.
+Nothing new is stored: it is worked out from the file when a manager opens the driver. This is an evaluation of a named person's working
+time, not just a display of it, and a wrong red mark on a named driver is a real harm, so the wording is "possible", "from the card files, not
+the legal record", it says what is not checked (rest, working time, other rule sets, exemptions), and it never says a driver kept to the rules.
+It is built from the rules and tried on written cases, not yet against a reference analysis of a real card. For the DPIA (automated
+evaluation of a driver's hours), the solicitor, and the driver notice in the app (still to be decided by the owner).

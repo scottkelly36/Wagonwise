@@ -3,12 +3,13 @@ import { MAX_TACHOGRAPH_FILE_BYTES } from '@wagonwise/contracts/tachograph';
 import type { Clock } from '../../../shared/ports/clock.js';
 import type { IdGenerator } from '../../../shared/ports/id-generator.js';
 import { err, ok, type Result, type TaggedError } from '../../../shared/result.js';
+import { daySegments, readCardActivity, readCardDays } from '../domain/card-activity.js';
 import {
-  daySegments,
-  readCardActivity,
-  readCardDays,
-  type DaySegment,
-} from '../domain/card-activity.js';
+  checkDrivingTime,
+  type Finding,
+  type FlaggedSegment,
+  type WeekTotal,
+} from '../domain/driving-rules.js';
 import { readCardIdentity } from '../domain/card-identity.js';
 import {
   cleanFileName,
@@ -216,8 +217,23 @@ export interface ActivityDay {
   readonly distanceKm: number;
   readonly fileId: string;
   readonly cardNumber: string | undefined;
-  readonly segments: DaySegment[] | undefined;
+  /** The day as stretches of time, with driving past a limit marked. */
+  readonly segments: readonly FlaggedSegment[] | undefined;
 }
+
+export interface ActivityReport {
+  readonly days: ActivityDay[];
+  /** Possible infringements of the driving limits that start in these days, and weeks and fortnights that touch them. */
+  readonly findings: Finding[];
+  readonly weeks: WeekTotal[];
+}
+
+const DAY_MS = 86_400_000;
+const dayNumber = (isoDate: string): number =>
+  Math.floor(Date.parse(`${isoDate}T00:00:00Z`) / DAY_MS);
+const dateOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+/** Days before the window that are read too: the fixed week the window starts in, and the week before it for a fortnight. */
+const mondayOf = (day: number): number => day - ((day + 3) % 7);
 
 /**
  * What the driver's card files say the driver did on each day from `from` to `to`: read from the bytes when a manager asks, never
@@ -231,23 +247,49 @@ export async function listActivity(
   driverId: DriverId,
   from: string,
   to: string,
-): Promise<Result<ActivityDay[], Forbidden>> {
+): Promise<Result<ActivityReport, Forbidden>> {
   if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
-  const found = await deps.files.cardFilesFor(companyId, driverId, from, to, ACTIVITY_FILES);
-  const days = new Map<string, ActivityDay>();
+  // The driving limits look back: a break, a daily rest and a week begin before the day they are seen in.
+  const readFrom = dateOf(mondayOf(dayNumber(from)) - 7);
+  const found = await deps.files.cardFilesFor(companyId, driverId, readFrom, to, ACTIVITY_FILES);
+  const read = new Map<string, { day: ReturnType<typeof daySegments>; shown: ActivityDay }>();
   for (const file of found) {
     for (const day of readCardDays(file.data) ?? []) {
-      if (day.date < from || day.date > to || days.has(day.date)) continue;
-      days.set(day.date, {
-        date: day.date,
-        distanceKm: day.distanceKm,
-        fileId: file.summary.id,
-        cardNumber: file.summary.card?.cardNumber,
-        segments: daySegments(day),
+      if (day.date < readFrom || day.date > to || read.has(day.date)) continue;
+      const segments = daySegments(day);
+      read.set(day.date, {
+        day: segments,
+        shown: {
+          date: day.date,
+          distanceKm: day.distanceKm,
+          fileId: file.summary.id,
+          cardNumber: file.summary.card?.cardNumber,
+          segments: segments?.map((s) => ({ ...s, exceeds: [] })),
+        },
       });
     }
   }
-  return ok([...days.values()].sort((a, b) => a.date.localeCompare(b.date)));
+  const everyDay = [...read.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, r]) => ({ date, segments: r.day }));
+  const check = checkDrivingTime(everyDay);
+  const days = [...read.values()]
+    .map((r) => ({ ...r.shown, segments: check.days.get(r.shown.date) ?? undefined }))
+    .filter((d) => d.date >= from && d.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // Keep what touches the window: a stretch or a period by where it went past the limit, a week or two weeks by the days they cover.
+  const lastDay = dayNumber(to);
+  const firstDay = dayNumber(from);
+  const touches = (weekStart: string, weeks: number): boolean =>
+    dayNumber(weekStart) <= lastDay && dayNumber(weekStart) + 7 * weeks - 1 >= firstDay;
+  const findings = check.findings.filter((f) =>
+    f.kind === 'weekly_driving'
+      ? touches(f.date, 1)
+      : f.kind === 'fortnightly_driving'
+        ? touches(f.date, 2)
+        : f.date >= from && f.date <= to,
+  );
+  return ok({ days, findings, weeks: check.weeks.filter((w) => touches(w.weekStart, 1)) });
 }
 
 /** The file exactly as it was received, so it can be handed on unaltered. */

@@ -6,6 +6,7 @@ import {
   type TachographDaySegment,
 } from '@wagonwise/contracts/tachograph';
 import * as tachographApi from '../../api/tachograph';
+import { Badge } from '../../components/Badge';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { Loading } from '../../components/Loading';
 import { dayText } from '../../lib/tachograph';
@@ -15,10 +16,14 @@ import {
   dayTotals,
   daysNewestFirst,
   durationText,
+  findingText,
+  hasExcess,
   segmentText,
   stepWindow,
   STATE_NAMES,
   STATE_ORDER,
+  weekText,
+  WEEKLY_LIMIT_MINUTES,
   windowEndingOn,
 } from '../../lib/tachograph-activity';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
@@ -54,6 +59,10 @@ function Legend() {
         <span className="act-swatch act-seg-manual act-seg-rest" aria-hidden="true" />
         Entered by hand, card out
       </li>
+      <li>
+        <span className="act-swatch act-seg-over" aria-hidden="true" />
+        Driving past a limit (possible)
+      </li>
     </ul>
   );
 }
@@ -64,7 +73,7 @@ function Bar({ segments }: { segments: readonly TachographDaySegment[] }) {
       {segments.map((s) => (
         <span
           key={`${s.from}-${s.state}`}
-          className={`act-seg act-seg-${s.state}${s.manual ? ' act-seg-manual' : ''}`}
+          className={`act-seg act-seg-${s.state}${s.manual ? ' act-seg-manual' : ''}${(s.exceeds ?? []).length > 0 ? ' act-seg-over' : ''}`}
           style={{
             left: `${(s.from / MINUTES_IN_A_DAY) * 100}%`,
             width: `${((s.to - s.from) / MINUTES_IN_A_DAY) * 100}%`,
@@ -115,6 +124,11 @@ function DayRow({ date, day }: { date: string; day: TachographActivityDay | unde
         <Bar segments={day.segments} />
       </div>
       <div className="act-totals">
+        {hasExcess(day) && (
+          <Badge tone="danger" icon="stop">
+            Possible infringement
+          </Badge>
+        )}
         {parts.length === 0 && <span>Nothing recorded for this day.</span>}
         {parts.map((s: TachographActivityState) => (
           <span key={s}>
@@ -134,7 +148,7 @@ function DayRow({ date, day }: { date: string; day: TachographActivityDay | unde
 /**
  * A driver's days as bars across 24 hours, a fortnight at a time, read from their card files when this is opened: a tall bar is
  * driving, then other work, availability, and a short one a break or rest. The times are UTC, the day a card record is kept for. It
- * shows what the card files say; it does not say whether any rule was met.
+ * shows what the card files say, marks driving past the limits it checks as a possible infringement, and never says a rule was met.
  */
 export function ActivityDays({
   companyId,
@@ -163,6 +177,8 @@ export function ActivityDays({
   const days = activity.data?.days ?? [];
   const byDate = new Map(days.map((d) => [d.date, d]));
   const cards = cardNumbersIn(days);
+  const findings = activity.data?.findings ?? [];
+  const weeks = activity.data?.weeks ?? [];
 
   return (
     <section className="box mb-16" aria-labelledby="history-days">
@@ -200,6 +216,62 @@ export function ActivityDays({
             ({cards.join(', ')}). Check they are all this driver&apos;s.
           </span>
         </p>
+      )}
+      {!activity.isPending && (
+        <div
+          className="box mb-12"
+          data-testid="activity-findings"
+          role="region"
+          aria-label="Possible infringements"
+        >
+          <h3>
+            {findings.length === 0
+              ? 'No possible infringements found in these days'
+              : findings.length === 1
+                ? '1 possible infringement in these days'
+                : `${findings.length} possible infringements in these days`}
+          </h3>
+          {findings.length > 0 && (
+            <ul>
+              {findings.map((f) => (
+                <li key={`${f.kind}-${f.date}-${f.minute}`} className="text-danger">
+                  {findingText(f)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {weeks.length > 0 && (
+            <p className="mt-8 mb-0">
+              <strong>Driving by week</strong>
+            </p>
+          )}
+          {weeks.length > 0 && (
+            <ul className="act-weeks" data-testid="activity-weeks">
+              {weeks.map((w) => (
+                <li
+                  key={w.weekStart}
+                  className={w.drivingMinutes > WEEKLY_LIMIT_MINUTES ? 'text-danger' : ''}
+                >
+                  {weekText(w)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <details className="mt-8">
+            <summary>What was checked, and what was not</summary>
+            <p className="text-muted mt-8">
+              Checked: driving with no break (4h 30, then 45 minutes, or 15 and then 30), daily
+              driving (9 hours, 10 twice a week), and 56 hours a week and 90 hours in two weeks,
+              under the assimilated EU rules GOV.UK gives for most goods vehicles over 3.5 tonnes.
+              Not checked: daily and weekly rest, working time, vehicles on GB domestic rules, and
+              exemptions. Time that is not known, and days with no record, are never counted against
+              the driver, and a week with days missing only shows the driving the files hold. A
+              fixed week runs Monday to Sunday, UTC. This is from the card files, not the legal
+              record: it is a pointer for someone trained to read a tachograph, not a finding that a
+              rule was broken, and nothing here says a driver kept to the rules.
+            </p>
+          </details>
+        </div>
       )}
       {activity.isPending ? (
         <Loading />
