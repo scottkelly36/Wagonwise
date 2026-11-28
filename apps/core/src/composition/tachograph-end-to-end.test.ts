@@ -82,7 +82,7 @@ function cardFile(card: {
   let previousLength = 0;
   let newest = 0;
   for (const day of card.days ?? []) {
-    const changes = day.worked ? [(3 << 11) | 60, 600] : [0x2000];
+    const changes = day.worked ? [(3 << 11) | 60, 600] : [0x6000];
     const length = 12 + 2 * changes.length;
     newest = buffer.length;
     buffer.push(
@@ -543,6 +543,42 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
       to: '2026-11-04',
       workDays: 2,
     });
+    // The days themselves are read from the bytes when asked for, in the manager's scope only.
+    const activity = (who: string, query: string, company = ACME, driver = SAM) =>
+      app.inject({
+        method: 'GET',
+        url: `/staff/tachograph/companies/${company}/activity/${driver}?${query}`,
+        ...as(who),
+      });
+    const days = jsonOf<{
+      days: { date: string; cardNumber?: string; segments: object[] | null }[];
+    }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30')).days;
+    expect(days.map((d) => d.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
+    expect(days[0]).toMatchObject({
+      cardNumber: 'TEST000000000100',
+      segments: [
+        { from: 60, to: 600, state: 'drive', manual: false },
+        { from: 600, to: 1440, state: 'rest', manual: false },
+      ],
+    });
+    expect(days[1]?.segments).toEqual([{ from: 0, to: 1440, state: 'rest', manual: true }]);
+    expect(
+      jsonOf<{ days: object[] }>(await activity(MANAGER, 'from=2026-11-03&to=2026-11-03')).days,
+    ).toHaveLength(1);
+    expect((await activity(DISPATCHER, 'from=2026-11-01&to=2026-11-30')).statusCode).toBe(403);
+    expect((await activity(RIVAL, 'from=2026-11-01&to=2026-11-30')).statusCode).toBe(403);
+    expect(
+      jsonOf<{ days: object[] }>(await activity(RIVAL, 'from=2026-11-01&to=2026-11-30', BETA)).days,
+    ).toEqual([]);
+    for (const bad of [
+      '',
+      'from=2026-11-01',
+      'from=2026-12-01&to=2026-11-01',
+      'from=2026-01-01&to=2026-12-31',
+      'from=2026-13-01&to=2026-13-02',
+    ]) {
+      expect((await activity(MANAGER, bad)).statusCode).toBe(400);
+    }
     // The earlier file, which is not a card download, has no card details or activity and is still there.
     expect(listed.recent.find((f) => f.fileName === 'C_sam.DDD')?.card).toBeUndefined();
     expect(listed.recent.find((f) => f.fileName === 'C_sam.DDD')?.activity).toBeUndefined();

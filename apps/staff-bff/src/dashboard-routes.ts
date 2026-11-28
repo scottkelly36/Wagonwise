@@ -32,6 +32,8 @@ import { portalEventsRequestSchema, usageSectionParamsSchema } from '@wagonwise/
 import { hoursCompanyParamsSchema, hoursSettingsSchema } from '@wagonwise/contracts/hours';
 import {
   tachographCompanyParamsSchema,
+  tachographActivityParamsSchema,
+  tachographActivityQuerySchema,
   tachographFileParamsSchema,
   tachographHistoryParamsSchema,
   tachographSettingsSchema,
@@ -672,6 +674,12 @@ const FORWARDS: readonly Forward[] = [
     method: 'GET',
     path: '/staff/tachograph/companies/:companyId/files',
     params: tachographCompanyParamsSchema,
+  },
+  {
+    method: 'GET',
+    path: '/staff/tachograph/companies/:companyId/activity/:driverId',
+    params: tachographActivityParamsSchema,
+    query: tachographActivityQuerySchema,
   },
   {
     method: 'GET',

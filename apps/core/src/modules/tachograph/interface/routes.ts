@@ -1,5 +1,7 @@
 import {
   sendMyTachographFileRequestSchema,
+  tachographActivityParamsSchema,
+  tachographActivityQuerySchema,
   tachographCompanyParamsSchema,
   tachographFileParamsSchema,
   tachographHistoryParamsSchema,
@@ -18,6 +20,7 @@ import {
   deleteFile,
   downloadFile,
   getFirmSettings,
+  listActivity,
   listFiles,
   listHistory,
   listMine,
@@ -172,6 +175,36 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
         ? {
             status: 200,
             body: { latest: result.value.latest.map(row), recent: result.value.recent.map(row) },
+          }
+        : failure(result.error);
+    }),
+  );
+
+  app.get('/staff/tachograph/companies/:companyId/activity/:driverId', (request, reply) =>
+    asStaff(request, reply, async (caller) => {
+      const params = tachographActivityParamsSchema.safeParse(request.params);
+      const query = tachographActivityQuerySchema.safeParse(request.query);
+      if (!params.success || !query.success) return INVALID;
+      const result = await listActivity(
+        deps.tachograph,
+        caller,
+        makeId<'CompanyId'>(params.data.companyId),
+        makeId<'DriverId'>(params.data.driverId),
+        query.data.from,
+        query.data.to,
+      );
+      return result.ok
+        ? {
+            status: 200,
+            body: {
+              days: result.value.map((d) => ({
+                date: d.date,
+                distanceKm: d.distanceKm,
+                fileId: d.fileId,
+                ...(d.cardNumber === undefined ? {} : { cardNumber: d.cardNumber }),
+                segments: d.segments ?? null,
+              })),
+            },
           }
         : failure(result.error);
     }),

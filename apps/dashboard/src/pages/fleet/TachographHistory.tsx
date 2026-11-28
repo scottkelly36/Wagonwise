@@ -30,6 +30,7 @@ import { holds, isPlatform } from '../../state/access';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
 import { useWorkingCompany } from '../../state/working-company-store';
 import { staffErrorMessage } from '../staff/messages';
+import { ActivityDays } from './ActivityDays';
 import { HISTORY_KEY, useTachographFileActions } from './tachograph-file-actions';
 
 const TONES = { overdue: 'danger', due_soon: 'warning', no_file: 'neutral', ok: 'ok' } as const;
@@ -274,6 +275,14 @@ export function TachographHistory() {
                 </>
               )}
             </section>
+          )}
+
+          {kind.data === 'driver_card' && covered !== undefined && companyId !== undefined && (
+            <ActivityDays
+              companyId={companyId}
+              driverId={subjectId}
+              covered={{ from: covered.from, to: covered.to }}
+            />
           )}
 
           <h2>Files</h2>

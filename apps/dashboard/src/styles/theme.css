@@ -2320,3 +2320,127 @@ main:focus {
 .usage-tabs {
   margin: 12px 0 14px;
 }
+
+/* Tachograph: a driver's days as bars across 24 hours. Tall is driving, then other work, availability, and short is a break or rest.
+   Colours checked together (colour-blind separation, contrast against white); the key and each day's totals are also in words. */
+:root {
+  --act-drive: #1d4ed8;
+  --act-work: #d97706;
+  --act-available: #7c3aed;
+  --act-rest: #15803d;
+  --act-unknown: #94a3b8;
+}
+.act-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.act-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.act-day {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.act-day.act-head {
+  padding: 0 0 4px;
+  border-top: 0;
+}
+.act-date {
+  font-weight: 600;
+}
+.act-date small {
+  display: block;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.act-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.act-track {
+  position: relative;
+  height: 44px;
+  border-radius: 8px;
+  background:
+    linear-gradient(var(--border), var(--border)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--border), var(--border)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--border), var(--border)) 75% 0 / 1px 100% no-repeat,
+    #f4f7fc;
+}
+.act-seg {
+  position: absolute;
+  bottom: 0;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.act-seg-drive {
+  height: 100%;
+  background-color: var(--act-drive);
+}
+.act-seg-work {
+  height: 68%;
+  background-color: var(--act-work);
+}
+.act-seg-available {
+  height: 46%;
+  background-color: var(--act-available);
+}
+.act-seg-rest {
+  height: 24%;
+  background-color: var(--act-rest);
+}
+.act-seg-unknown {
+  height: 24%;
+  background: repeating-linear-gradient(135deg, #cbd5e1 0 4px, #eef2f7 4px 8px);
+}
+/* Rest the driver entered by hand with the card out: the same green, striped. */
+.act-seg-manual {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.6) 0 3px,
+    transparent 3px 7px
+  );
+}
+.act-legend .act-swatch.act-seg-drive,
+.act-legend .act-swatch.act-seg-work,
+.act-legend .act-swatch.act-seg-available,
+.act-legend .act-swatch.act-seg-rest,
+.act-legend .act-swatch.act-seg-unknown {
+  position: static;
+  height: 12px;
+}
+.act-totals {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.act-totals b {
+  color: var(--text);
+}
+@media (max-width: 640px) {
+  .act-day {
+    grid-template-columns: 1fr;
+  }
+  .act-totals {
+    grid-column: 1;
+  }
+}

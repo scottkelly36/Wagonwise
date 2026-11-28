@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCardActivity } from './card-activity.js';
+import { daySegments, readCardActivity, readCardDays } from './card-activity.js';
 
 /**
  * The first four daily records (1 to 4 January 2020: 148, 166, 14 and 14 bytes) of the driver activity file in
@@ -49,10 +49,18 @@ function change(inserted: boolean, activity: 0 | 1 | 2 | 3, minute: number): num
   return (inserted ? 0 : 0x2000) | (activity << 11) | minute;
 }
 
+/** The card out and the driver entering the activity by hand (bit 14 set). */
+const entered = (activity: 0 | 1 | 2 | 3, minute: number): number =>
+  0x2000 | 0x4000 | (activity << 11) | minute;
+
+/** The card out and nothing known: the activity bits are not to be read, so they are filled with driving here. */
+const unknown = (minute: number): number => 0x2000 | (3 << 11) | minute;
+
 interface Day {
   /** Midnight UTC of the day, as `YYYY-MM-DD`. */
   readonly date: string;
   readonly changes: readonly number[];
+  readonly distanceKm?: number;
 }
 
 const day = (date: string, ...changes: number[]): Day => ({ date, changes });
@@ -81,7 +89,7 @@ function activityData(days: readonly Day[], layout: Layout = {}): Uint8Array {
       ...be16(length),
       ...be32(seconds(d.date)),
       ...be16(0x0001),
-      ...be16(0),
+      ...be16(d.distanceKm ?? 0),
       ...d.changes.flatMap(be16),
     ];
     whole.forEach((value, i) => {
@@ -210,5 +218,105 @@ describe('readCardActivity', () => {
     const rubbish = Uint8Array.from({ length: 5000 }, (_, i) => (i * 131 + 7) & 0xff);
     expect(() => readCardActivity(record(0x0504, 0x00, rubbish))).not.toThrow();
     expect(readCardActivity(record(0x0504, 0x00, rubbish))).toBeUndefined();
+  });
+});
+
+describe('readCardDays', () => {
+  it('reads each day with its changes to the minute and the distance, oldest first', () => {
+    const days = readCardDays(
+      file([
+        {
+          ...day('2026-11-01', change(true, 0, 0), change(true, 3, 495), change(true, 2, 600)),
+          distanceKm: 312,
+        },
+        day('2026-11-02', entered(0, 0)),
+      ]),
+    );
+    expect(days).toEqual([
+      {
+        date: '2026-11-01',
+        distanceKm: 312,
+        changes: [
+          { minute: 0, state: 'rest', cardIn: true },
+          { minute: 495, state: 'drive', cardIn: true },
+          { minute: 600, state: 'work', cardIn: true },
+        ],
+      },
+      { date: '2026-11-02', distanceKm: 0, changes: [{ minute: 0, state: 'rest', cardIn: false }] },
+    ]);
+  });
+
+  it('tells rest entered by hand from time that is not known, which ignores the activity bits', () => {
+    const [d] =
+      readCardDays(
+        file([day('2026-11-01', unknown(0), change(true, 1, 300), entered(2, 700), unknown(900))]),
+      ) ?? [];
+    expect(d?.changes.map((c) => [c.state, c.cardIn])).toEqual([
+      ['unknown', false],
+      ['available', true],
+      ['work', false],
+      ['unknown', false],
+    ]);
+  });
+
+  it('is nothing for a file that does not read, as readCardActivity is', () => {
+    expect(readCardDays(new Uint8Array(0))).toBeUndefined();
+    expect(readCardDays(record(0x0504, 0x00, new Uint8Array(604)))).toBeUndefined();
+  });
+
+  it('reads the real days the same as the short answer does', () => {
+    const buffer = new Uint8Array(500);
+    buffer.set(bytes(SAMPLE_HEX));
+    const data = Uint8Array.from([...be16(0), ...be16(148 + 166 + 14), ...buffer]);
+    const days = readCardDays(record(0x0504, 0x00, data));
+    expect(days?.map((d) => [d.date, d.distanceKm, d.changes.length])).toEqual([
+      ['2020-01-01', 69, 68],
+      ['2020-01-02', 70, 77],
+      ['2020-01-03', 0, 1],
+      ['2020-01-04', 0, 1],
+    ]);
+    expect(days?.[2]?.changes).toEqual([{ minute: 0, state: 'rest', cardIn: false }]);
+  });
+});
+
+describe('daySegments', () => {
+  const one = (...changes: number[]) => {
+    const [d] = readCardDays(file([day('2026-11-01', ...changes)])) ?? [];
+    return d === undefined ? undefined : daySegments(d);
+  };
+
+  it('lasts each change until the next, and the last until midnight', () => {
+    expect(one(change(true, 0, 0), change(true, 3, 480), change(true, 2, 720))).toEqual([
+      { from: 0, to: 480, state: 'rest', manual: false },
+      { from: 480, to: 720, state: 'drive', manual: false },
+      { from: 720, to: 1440, state: 'work', manual: false },
+    ]);
+  });
+
+  it('marks what the driver entered by hand, and leaves unknown time unknown', () => {
+    expect(one(unknown(0), change(true, 3, 60), entered(0, 600))).toEqual([
+      { from: 0, to: 60, state: 'unknown', manual: false },
+      { from: 60, to: 600, state: 'drive', manual: false },
+      { from: 600, to: 1440, state: 'rest', manual: true },
+    ]);
+  });
+
+  it('joins neighbours in the same state and drops a change that lasts no time', () => {
+    expect(
+      one(change(true, 3, 60), change(true, 3, 120), change(true, 2, 300), change(true, 0, 300)),
+    ).toEqual([
+      { from: 60, to: 300, state: 'drive', manual: false },
+      { from: 300, to: 1440, state: 'rest', manual: false },
+    ]);
+  });
+
+  it('leaves out time before the first change, where nothing is recorded', () => {
+    expect(one(change(true, 3, 90))).toEqual([
+      { from: 90, to: 1440, state: 'drive', manual: false },
+    ]);
+  });
+
+  it('gives nothing for a day whose changes are not in time order', () => {
+    expect(one(change(true, 3, 600), change(true, 2, 300))).toBeUndefined();
   });
 });

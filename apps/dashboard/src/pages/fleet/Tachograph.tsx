@@ -298,11 +298,12 @@ export function Tachograph() {
         tool.
       </p>
       <p className="text-muted">
-        This page only knows about files sent to WagonWise. From a driver card file it reads only
-        the card number, the holder's name, the day the card runs out, and the first and last day
-        with records and how many of those days the card was used: not the hours. A download you
-        made and have not uploaded here does not appear, and a tick here is not a statement that you
-        are meeting your duties.
+        This page only knows about files sent to WagonWise. From a driver card file it reads the
+        card number, the holder's name, the day the card runs out, and the first and last day with
+        records and how many of those days the card was used. Open a driver to see each day's
+        driving, work, availability and rest, read from the file when you look; none of that is
+        stored apart from the file. A download you made and have not uploaded here does not appear,
+        and a tick here is not a statement that you are meeting your duties.
       </p>
 
       {everyCompany && (
@@ -484,8 +485,9 @@ const UploadForm = function UploadForm({
       <p className="text-muted">
         Use the file exactly as your download tool saved it (usually ending .ddd). WagonWise keeps
         the bytes as they are so the copy can be handed on unaltered. From a driver card file it
-        reads only the card number, the holder's name, the day the card runs out and the days the
-        file has records for, to show beside the file.
+        reads the card number, the holder's name, the day the card runs out and the days the file
+        has records for, to show beside the file, and reads the times of each day when someone who
+        manages the fleet opens that driver.
       </p>
       <form onSubmit={submit}>
         <div className="flex gap-12 wrap mb-12">

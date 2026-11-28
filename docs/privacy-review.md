@@ -82,6 +82,15 @@ runs out and which generations the file holds, so the portal can flag a card tha
 the birth date and the issuing authority. Each is already in the file we hold, so no new kind of data, but it is a new stored copy: the notice's
 table of what we hold now says so. Files received earlier have none. For the DPIA and the solicitor.
 
+**Showing the days (2026-11-28, no migration):** when someone who may manage the fleet opens a driver's page, the portal reads that driver's
+card files (the stored bytes) and shows each day's driving, other work, availability and rest to the minute, the card out and entered-by-hand
+time, and the distance, for a fortnight at a time. Nothing new is stored: it is read from the file we already hold, on demand, so it also
+works for files received before the activity was read, and there is no second copy to keep in step with the retention. What is new is what a
+manager can see at a glance: a driver's working pattern. The file always held it, and the firm could read it in any download tool, but the
+portal now lays it out. The staff route is for `manage_fleet` only. Times are shown in UTC, the day a card record is kept for. For the DPIA,
+the solicitor, and the driver notice in the app, which still says WagonWise "does not open the file" (see the hand-over note: the wording
+version needs a decision from the owner).
+
 **Reading the activity on the card file (2026-11-28, migration 0112):** from a driver card file we also keep the first and last day it holds
 records for and the number of those days on which the card was in use for driving, work or availability, so the portal can show what period a
 file covers. This is more personal than the card number: it is a count of a person's working days. It is still only a count and two dates:

@@ -24,8 +24,8 @@ function activityRecord(days: readonly ActivityDay[]): number[] {
   let previousLength = 0;
   let newest = 0;
   for (const day of days) {
-    // Not in a tachograph (bit 13) with rest, or in one with driving from 01:00 then rest from 10:00.
-    const changes = day.worked ? [(3 << 11) | 60, 600] : [0x2000];
+    // Rest entered by hand with the card not in a tachograph (bits 13 and 14), or in one with driving from 01:00 then rest from 10:00.
+    const changes = day.worked ? [(3 << 11) | 60, 600] : [0x6000];
     const length = 12 + 2 * changes.length;
     newest = buffer.length;
     buffer.push(

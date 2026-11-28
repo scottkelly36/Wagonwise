@@ -167,6 +167,27 @@ export class PostgresFileRepository implements FileRepository {
     return rows.map(toSummary);
   }
 
+  async cardFilesFor(
+    companyId: CompanyId,
+    driverId: DriverId,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<StoredFile[]> {
+    const { rows } = await sql<SummaryRow & { data: Buffer; sha256: string }>`
+      select ${SUMMARY_COLUMNS}, data, sha256 from tachograph.files
+      where company_id = ${companyId} and driver_id = ${driverId} and kind = 'driver_card'
+        and (activity_from is null or (activity_from <= ${to}::date and activity_to >= ${from}::date))
+      order by downloaded_on desc, uploaded_at desc
+      limit ${limit}
+    `.execute(this.db);
+    return rows.map((row) => ({
+      summary: toSummary(row),
+      data: Buffer.from(row.data),
+      sha256: row.sha256,
+    }));
+  }
+
   async find(companyId: CompanyId, fileId: string): Promise<StoredFile | null> {
     const { rows } = await sql<SummaryRow & { data: Buffer; sha256: string }>`
       select ${SUMMARY_COLUMNS}, data, sha256 from tachograph.files
