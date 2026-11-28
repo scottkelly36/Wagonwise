@@ -164,6 +164,11 @@ describe('tachograph files', () => {
       ],
       ['GET', `/staff/tachograph/companies/${ACME}/files`, undefined],
       ['GET', `/staff/tachograph/companies/${ACME}/history/driver_card/${ID}`, undefined],
+      [
+        'GET',
+        `/staff/tachograph/companies/${ACME}/activity/${ID}?from=2026-11-01&to=2026-11-14`,
+        undefined,
+      ],
       ['POST', `/staff/tachograph/companies/${ACME}/files`, unit],
       ['GET', `/staff/tachograph/companies/${ACME}/files/${ID}`, undefined],
       ['DELETE', `/staff/tachograph/companies/${ACME}/files/${ID}`, undefined],

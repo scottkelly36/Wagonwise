@@ -107,6 +107,26 @@ export class InMemoryFiles implements FileRepository {
     );
   }
 
+  cardFilesFor(
+    companyId: CompanyId,
+    driverId: DriverId,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<StoredFile[]> {
+    return Promise.resolve(
+      this.forCompany(companyId)
+        .filter(
+          (f) =>
+            f.kind === 'driver_card' &&
+            f.driverId === driverId &&
+            (f.activity === undefined || (f.activity.from <= to && f.activity.to >= from)),
+        )
+        .slice(0, limit)
+        .map((f) => ({ summary: this.summary(f), data: f.data, sha256: f.sha256 })),
+    );
+  }
+
   find(companyId: CompanyId, fileId: string): Promise<StoredFile | null> {
     const f = this.stored.find((s) => s.companyId === companyId && s.id === fileId);
     return Promise.resolve(

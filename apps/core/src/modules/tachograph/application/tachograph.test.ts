@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { makeId } from '../../../shared/brand.js';
 import { FakeClock } from '../../../shared/testing/fake-clock.js';
-import { cardFile } from '../domain/testing/card-file.js';
+import { cardFile, type ActivityDay } from '../domain/testing/card-file.js';
 import type { StaffCaller } from './ports.js';
 import {
   deleteFile,
   downloadFile,
   listFiles,
   listHistory,
+  listActivity,
   listMine,
   sendMyFile,
   setFirmSettings,
@@ -433,5 +434,91 @@ describe('what a driver card file says about the activity on it', () => {
       dataBase64: file.toString('base64'),
     });
     expect(deps.files.stored[0]?.activity).toBeUndefined();
+  });
+});
+
+describe("a driver's days, read from the card files held", () => {
+  const worked = (date: string): ActivityDay => ({ date, worked: true });
+  const off = (date: string): ActivityDay => ({ date, worked: false });
+  const send = (
+    deps: ReturnType<typeof build>,
+    downloadedOn: string,
+    days: ActivityDay[],
+    over: { driverId?: string; cardNumber?: string } = {},
+  ) =>
+    uploadFile(deps, manager, STAFF, ACME, {
+      ...card,
+      driverId: over.driverId ?? SAM,
+      downloadedOn,
+      fileName: `C_${downloadedOn}.DDD`,
+      dataBase64: cardFile({
+        cardNumber: over.cardNumber ?? '1000000000001234',
+        surname: 'Smith',
+        firstNames: 'Sam',
+        expiresAt: '2030-01-01T00:00:00Z',
+        days,
+      }).toString('base64'),
+    });
+
+  it('gives each day in the window, oldest first, as stretches of time with the card number', async () => {
+    const deps = build();
+    await send(deps, '2026-11-06', [off('2026-11-01'), worked('2026-11-02'), worked('2026-11-03')]);
+    const r = await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30');
+    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-01', '2026-11-02', '2026-11-03']);
+    const day = r.ok ? r.value[1] : undefined;
+    expect(day?.cardNumber).toBe('1000000000001234');
+    expect(day?.segments).toEqual([
+      { from: 60, to: 600, state: 'drive', manual: false },
+      { from: 600, to: 1440, state: 'rest', manual: false },
+    ]);
+    expect(r.ok && r.value[0]?.segments).toEqual([
+      { from: 0, to: 1440, state: 'rest', manual: true },
+    ]);
+  });
+
+  it('keeps to the window, and takes an overlapping day from the file downloaded last', async () => {
+    const deps = build();
+    await send(deps, '2026-11-03', [off('2026-11-01'), off('2026-11-02'), off('2026-11-03')]);
+    await send(deps, '2026-11-10', [
+      worked('2026-11-03'),
+      worked('2026-11-04'),
+      worked('2026-11-05'),
+    ]);
+    const r = await listActivity(deps, manager, ACME, SAM, '2026-11-02', '2026-11-04');
+    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
+    const files = deps.files.stored.map((f) => f.id);
+    expect(r.ok && r.value.map((d) => d.fileId)).toEqual([files[0], files[1], files[1]]);
+    expect(r.ok && r.value[1]?.segments?.[0]?.state).toBe('drive');
+  });
+
+  it("does not mix in another driver's files, and has nothing for a driver with none", async () => {
+    const deps = build();
+    deps.roster.drivers.add(`${ACME}|kim`);
+    await send(deps, '2026-11-06', [worked('2026-11-02')], { driverId: 'kim' });
+    expect(await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30')).toEqual({
+      ok: true,
+      value: [],
+    });
+  });
+
+  it('reads a file kept before its dates were read, and gives nothing for a file that is not a card', async () => {
+    const deps = build();
+    await send(deps, '2026-11-06', [worked('2026-11-02')]);
+    const stored = deps.files.stored[0];
+    if (stored !== undefined) deps.files.stored[0] = { ...stored, activity: undefined };
+    await uploadFile(deps, manager, STAFF, ACME, card); // bytes that are not a card file
+    const r = await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30');
+    expect(r.ok && r.value.map((d) => d.date)).toEqual(['2026-11-02']);
+  });
+
+  it('is for whoever manages that company, and no one else', async () => {
+    const deps = build();
+    await send(deps, '2026-11-06', [worked('2026-11-02')]);
+    for (const caller of [dispatcher, rival]) {
+      expect(await listActivity(deps, caller, ACME, SAM, '2026-11-01', '2026-11-30')).toEqual({
+        ok: false,
+        error: { tag: 'Forbidden' },
+      });
+    }
   });
 });

@@ -189,6 +189,67 @@ export const tachographHistoryResponseSchema = z.object({
 });
 export type TachographHistoryResponse = z.infer<typeof tachographHistoryResponseSchema>;
 
+/** The most days one request for a driver's activity covers. */
+export const MAX_ACTIVITY_DAYS = 62;
+
+const validDay = (isoDate: string): boolean => {
+  const at = Date.parse(`${isoDate}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === isoDate;
+};
+
+/** `GET /staff/tachograph/companies/:companyId/activity/:driverId?from=&to=`. */
+export const tachographActivityParamsSchema = z.object({
+  companyId: z.string().min(1),
+  driverId: z.string().min(1),
+});
+export const tachographActivityQuerySchema = z
+  .object({ from: isoDateSchema, to: isoDateSchema })
+  .refine(
+    (q) =>
+      validDay(q.from) &&
+      validDay(q.to) &&
+      q.from <= q.to &&
+      (Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`)) / DAY_MS <
+        MAX_ACTIVITY_DAYS,
+    { message: `from and to are days, from not after to, at most ${MAX_ACTIVITY_DAYS} days` },
+  );
+export type TachographActivityQuery = z.infer<typeof tachographActivityQuerySchema>;
+
+export const tachographActivityStateSchema = z.enum([
+  'drive',
+  'work',
+  'available',
+  'rest',
+  'unknown',
+]);
+export type TachographActivityState = z.infer<typeof tachographActivityStateSchema>;
+
+/** A stretch of one day, in minutes from midnight UTC. `manual`: the card was out and the driver entered it by hand. */
+export const tachographDaySegmentSchema = z.object({
+  from: z.number().int().min(0).max(1440),
+  to: z.number().int().min(0).max(1440),
+  state: tachographActivityStateSchema,
+  manual: z.boolean(),
+});
+export type TachographDaySegment = z.infer<typeof tachographDaySegmentSchema>;
+
+/** One day of a driver card, read from the card files held. `segments` is null for a day whose times did not read cleanly. From the card
+ *  file, not the legal record. */
+export const tachographActivityDaySchema = z.object({
+  date: isoDateSchema,
+  distanceKm: z.number().int().min(0),
+  /** The file the day was read from, and the card number in it when that read. */
+  fileId: z.string(),
+  cardNumber: z.string().optional(),
+  segments: z.array(tachographDaySegmentSchema).nullable(),
+});
+export type TachographActivityDay = z.infer<typeof tachographActivityDaySchema>;
+export const tachographActivityResponseSchema = z.object({
+  /** Oldest day first; only days a file holds a record for. */
+  days: z.array(tachographActivityDaySchema),
+});
+export type TachographActivityResponse = z.infer<typeof tachographActivityResponseSchema>;
+
 /** `GET /staff/tachograph/companies/:companyId/files/:fileId`: the file exactly as it was received, base64 over JSON. */
 export const tachographFileDownloadSchema = z.object({
   fileName: z.string(),

@@ -3,7 +3,12 @@ import { MAX_TACHOGRAPH_FILE_BYTES } from '@wagonwise/contracts/tachograph';
 import type { Clock } from '../../../shared/ports/clock.js';
 import type { IdGenerator } from '../../../shared/ports/id-generator.js';
 import { err, ok, type Result, type TaggedError } from '../../../shared/result.js';
-import { readCardActivity } from '../domain/card-activity.js';
+import {
+  daySegments,
+  readCardActivity,
+  readCardDays,
+  type DaySegment,
+} from '../domain/card-activity.js';
 import { readCardIdentity } from '../domain/card-identity.js';
 import {
   cleanFileName,
@@ -200,6 +205,49 @@ export async function listHistory(
 ): Promise<Result<FileSummary[], Forbidden>> {
   if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
   return ok(await deps.files.forSubject(companyId, kind, subjectId, HISTORY_FILES));
+}
+
+/** The most card files read to answer one request for a driver's activity. */
+export const ACTIVITY_FILES = 12;
+
+/** One day of a driver card, read from a file held. `segments` is `undefined` for a day whose times did not read cleanly. */
+export interface ActivityDay {
+  readonly date: string;
+  readonly distanceKm: number;
+  readonly fileId: string;
+  readonly cardNumber: string | undefined;
+  readonly segments: DaySegment[] | undefined;
+}
+
+/**
+ * What the driver's card files say the driver did on each day from `from` to `to`: read from the bytes when a manager asks, never
+ * stored. Where files overlap, the day comes from the file downloaded last, which has the most complete record of it. Days no readable
+ * file has a record for are left out. From the card files, not the legal record.
+ */
+export async function listActivity(
+  deps: Pick<TachographDeps, 'files'>,
+  caller: StaffCaller,
+  companyId: CompanyId,
+  driverId: DriverId,
+  from: string,
+  to: string,
+): Promise<Result<ActivityDay[], Forbidden>> {
+  if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
+  const found = await deps.files.cardFilesFor(companyId, driverId, from, to, ACTIVITY_FILES);
+  const days = new Map<string, ActivityDay>();
+  for (const file of found) {
+    for (const day of readCardDays(file.data) ?? []) {
+      if (day.date < from || day.date > to || days.has(day.date)) continue;
+      days.set(day.date, {
+        date: day.date,
+        distanceKm: day.distanceKm,
+        fileId: file.summary.id,
+        cardNumber: file.summary.card?.cardNumber,
+        segments: daySegments(day),
+      });
+    }
+  }
+  return ok([...days.values()].sort((a, b) => a.date.localeCompare(b.date)));
 }
 
 /** The file exactly as it was received, so it can be handed on unaltered. */

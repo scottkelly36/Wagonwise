@@ -67,6 +67,17 @@ export interface FileRepository {
     subjectId: string,
     limit: number,
   ): Promise<FileSummary[]>;
+  /**
+   * A driver's card files, with their bytes, that could hold the days from `from` to `to` (`YYYY-MM-DD`): those whose period overlaps
+   * them, and any that did not read for their dates (kept before the dates were read, or damaged). Newest download first, at most `limit`.
+   */
+  cardFilesFor(
+    companyId: CompanyId,
+    driverId: DriverId,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<StoredFile[]>;
   find(companyId: CompanyId, fileId: string): Promise<StoredFile | null>;
   remove(companyId: CompanyId, fileId: string): Promise<boolean>;
   /** The day of the driver's newest card file held by the company. Reads in the driver's own scope. */

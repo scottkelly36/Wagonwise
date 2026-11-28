@@ -1,9 +1,11 @@
 import {
+  tachographActivityResponseSchema,
   tachographFileDownloadSchema,
   tachographFilesResponseSchema,
   tachographHistoryResponseSchema,
   tachographSettingsSchema,
   tachographStoredSchema,
+  type TachographActivityResponse,
   type TachographFileDownload,
   type TachographFilesResponse,
   type TachographHistoryResponse,
@@ -106,4 +108,21 @@ export async function listTachographHistory(
   );
   throwUnlessSuccess(status, json, [200]);
   return tachographHistoryResponseSchema.parse(json);
+}
+
+/** What a driver's card files say they did on each day from `from` to `to` (at most 62 days), read from the files when asked. */
+export async function getTachographActivity(
+  accessToken: string,
+  companyId: string,
+  driverId: string,
+  from: string,
+  to: string,
+): Promise<TachographActivityResponse> {
+  const { status, json } = await requestJson(
+    'GET',
+    `${base(companyId)}/activity/${encodeURIComponent(driverId)}?from=${from}&to=${to}`,
+    { authorization: bearer(accessToken) },
+  );
+  throwUnlessSuccess(status, json, [200]);
+  return tachographActivityResponseSchema.parse(json);
 }

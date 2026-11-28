@@ -1,7 +1,8 @@
 /**
- * What a driver card download says about the card's activity: the first and last day it holds records for, and on how many of those
- * days the holder had the card in a tachograph and was driving, working or available. Nothing else is read out of the activity: not the
- * times, the distances or the minutes.
+ * What a driver card download says about the card's activity. `readCardActivity` is the short answer kept beside the file when it
+ * arrives: the first and last day it holds records for, and on how many of those days the holder had the card in a tachograph and was
+ * driving, working or available. `readCardDays` is the whole of it, a day at a time with each change of activity to the minute and the
+ * day's distance, and is used only when a manager opens a driver's page: nothing but the short answer is stored.
  *
  * It is best effort, and it never judges a file: one that does not read gives `undefined` and is kept all the same. The walk checks
  * the records against each other as it goes and gives nothing, never a shorter period, if anything does not add up.
@@ -16,15 +17,39 @@
  *   The records are walked from the newest back, each pointing at the one before by its previous length;
  * - a change of activity is 16 bits, `s c p aa ttttttttttt`: `s` the driver slot (0) or the co-driver's, `c` single or crew, `p` 0 when
  *   the card is in a tachograph and 1 when it is not, `aa` break or rest (0), availability (1), work (2) or driving (3), and `t` the
- *   minute of the day. The record length of a day with just a rest before midnight is 14 bytes: the card was not used.
+ *   minute of the day. When `p` is 1 the card was not in a tachograph, and `c` then says whether the activity is known (1: entered by
+ *   hand by the driver) or not (0: unknown, and `aa` is not to be read), per EU 2016/799 Annex 1C appendix 1. The record length of a
+ *   day with just a rest before midnight is 14 bytes: the card was not used.
  *   These were checked against way-platform/tachograph-go's test records, which are real card data made anonymous: 189 days from
- *   1 January to 7 July 2020, 106 of them such days of rest, 83 days with the card in use.
+ *   1 January to 7 July 2020, 106 of them such days of rest, 83 days with the card in use; and every change and distance of all 189
+ *   days against that project's own decoded output (the days with the card out are rest entered by hand, and a withdrawal leaves
+ *   unknown time).
  *
  * Only the first generation file has been checked against data. The second generation file (appendix `02`) has the same layout in both
  * parsers, and is read only when a file has no first generation copy (a second generation card's download holds both).
  */
 
 import { FIRST_GENERATION_DATA, records, SECOND_GENERATION_DATA } from './card-file-records.js';
+
+/** What the holder was doing: driving, other work, available, or a break or rest; or not known (the card was out and nothing entered). */
+export type ActivityState = 'drive' | 'work' | 'available' | 'rest' | 'unknown';
+
+/** From this minute of the day (UTC) the holder was in this state, until the next change. */
+export interface ActivityChange {
+  readonly minute: number;
+  readonly state: ActivityState;
+  /** Whether the card was in a tachograph. A change with the card out is a withdrawal (unknown) or something the driver entered. */
+  readonly cardIn: boolean;
+}
+
+/** One day of a driver card's activity, as the card holds it. */
+export interface CardDay {
+  /** The day, `YYYY-MM-DD` (a UTC day). */
+  readonly date: string;
+  /** The distance the card recorded for the day, in kilometres. */
+  readonly distanceKm: number;
+  readonly changes: readonly ActivityChange[];
+}
 
 export interface CardActivity {
   /** The first day the card holds a record for, `YYYY-MM-DD` (a UTC day). */
@@ -45,10 +70,13 @@ const EARLIEST_DAY = Date.UTC(2000, 0, 1) / 1000;
 const LATEST_DAY = Date.UTC(2100, 0, 1) / 1000;
 const NOT_IN_TACHOGRAPH = 0x2000;
 const ACTIVITY_MASK = 0x1800;
-const BREAK_OR_REST = 0;
 const MINUTE_MASK = 0x07ff;
+/** With the card not in a tachograph: 1 when the activity was entered by hand, 0 when it is not known. */
+const ENTERED_BY_HAND = 0x4000;
+const STATES: readonly ActivityState[] = ['rest', 'available', 'work', 'drive'];
 
-function walk(data: Uint8Array): CardActivity | undefined {
+/** The days of the activity file, oldest first, or nothing if the records do not add up. */
+function walk(data: Uint8Array): CardDay[] | undefined {
   const size = data.length - POINTERS_LENGTH;
   if (size < HEADER_LENGTH) return undefined;
   const oldest = ((data[0] as number) << 8) | (data[1] as number);
@@ -62,10 +90,7 @@ function walk(data: Uint8Array): CardActivity | undefined {
   /** What the record just after this one says the length of this one is: they must agree. */
   let expectedLength: number | undefined;
   let total = 0;
-  let days = 0;
-  let workDays = 0;
-  let firstDay = 0;
-  let lastDay = 0;
+  const days: CardDay[] = [];
   for (let step = 0; step <= Math.ceil(size / (HEADER_LENGTH + CHANGE_LENGTH)); step++) {
     const previousLength = word(at);
     const length = word(at + 2);
@@ -79,22 +104,26 @@ function walk(data: Uint8Array): CardActivity | undefined {
       ((byte(at + 4) << 24) >>> 0) + (byte(at + 5) << 16) + (byte(at + 6) << 8) + byte(at + 7);
     if (day < EARLIEST_DAY || day >= LATEST_DAY || day >= newerDay) return undefined;
 
-    let worked = false;
+    const changes: ActivityChange[] = [];
     for (let change = HEADER_LENGTH; change < length; change += CHANGE_LENGTH) {
       const value = word(at + change);
-      if ((value & MINUTE_MASK) >= MOST_CHANGES) return undefined;
-      if ((value & NOT_IN_TACHOGRAPH) === 0 && (value & ACTIVITY_MASK) !== BREAK_OR_REST)
-        worked = true;
+      const minute = value & MINUTE_MASK;
+      if (minute >= MOST_CHANGES) return undefined;
+      const cardIn = (value & NOT_IN_TACHOGRAPH) === 0;
+      const known = cardIn || (value & ENTERED_BY_HAND) !== 0;
+      changes.push({
+        minute,
+        state: known ? (STATES[(value & ACTIVITY_MASK) >> 11] as ActivityState) : 'unknown',
+        cardIn,
+      });
     }
-    if (worked) workDays++;
-    days++;
-    if (days === 1) lastDay = day;
-    firstDay = day;
+    days.push({
+      date: new Date(day * 1000).toISOString().slice(0, 10),
+      distanceKm: word(at + 10),
+      changes,
+    });
 
-    if (at === oldest) {
-      const iso = (seconds: number): string => new Date(seconds * 1000).toISOString().slice(0, 10);
-      return { from: iso(firstDay), to: iso(lastDay), workDays };
-    }
+    if (at === oldest) return days.reverse();
     // The oldest record's own "previous length" is left over from what was there before, so it is never used.
     if (previousLength < HEADER_LENGTH) return undefined;
     expectedLength = previousLength;
@@ -106,20 +135,75 @@ function walk(data: Uint8Array): CardActivity | undefined {
 }
 
 /**
- * The period a driver card download holds activity for, and the days worked in it, or `undefined` when the file does not read as one
- * (or has no activity on it).
+ * Every day a driver card download holds activity for, oldest first, each with its changes of activity, or `undefined` when the file
+ * does not read as one (or has no activity on it).
  */
-export function readCardActivity(bytes: Uint8Array): CardActivity | undefined {
+export function readCardDays(bytes: Uint8Array): CardDay[] | undefined {
   try {
     const all = records(bytes).filter((r) => r.file === DRIVER_ACTIVITY_FILE);
     for (const appendix of [FIRST_GENERATION_DATA, SECOND_GENERATION_DATA]) {
       const record = all.find((r) => r.appendix === appendix);
       if (record === undefined) continue;
-      const activity = walk(record.data);
-      if (activity !== undefined) return activity;
+      const days = walk(record.data);
+      if (days !== undefined) return days;
     }
     return undefined;
   } catch {
     return undefined;
   }
+}
+
+/** Whether the card was in a tachograph and the holder was driving, working or available at some point in the day. */
+export const workedOn = (day: CardDay): boolean =>
+  day.changes.some((c) => c.cardIn && c.state !== 'rest');
+
+/**
+ * The period a driver card download holds activity for, and the days worked in it, or `undefined` when the file does not read as one
+ * (or has no activity on it).
+ */
+export function readCardActivity(bytes: Uint8Array): CardActivity | undefined {
+  const days = readCardDays(bytes);
+  const first = days?.[0];
+  const last = days?.at(-1);
+  if (days === undefined || first === undefined || last === undefined) return undefined;
+  return { from: first.date, to: last.date, workDays: days.filter(workedOn).length };
+}
+
+/** A stretch of one day, from a minute to a minute (UTC), in one state. */
+export interface DaySegment {
+  readonly from: number;
+  readonly to: number;
+  readonly state: ActivityState;
+  /** The card was out and the driver entered the activity by hand. */
+  readonly manual: boolean;
+}
+
+const MINUTES_IN_A_DAY = 1440;
+
+/**
+ * The day as stretches of time: each change lasts until the next one, the last until midnight. Time before the first change is left
+ * out (nothing is recorded for it). A day whose changes are not in time order does not read cleanly and gives `undefined`, never a
+ * guess at what order was meant.
+ */
+export function daySegments(day: CardDay): DaySegment[] | undefined {
+  const segments: DaySegment[] = [];
+  for (const [i, change] of day.changes.entries()) {
+    const next = day.changes[i + 1];
+    const to = next === undefined ? MINUTES_IN_A_DAY : next.minute;
+    if (to < change.minute) return undefined;
+    if (to === change.minute) continue;
+    const manual = !change.cardIn && change.state !== 'unknown';
+    const last = segments.at(-1);
+    if (
+      last !== undefined &&
+      last.state === change.state &&
+      last.manual === manual &&
+      last.to === change.minute
+    ) {
+      segments[segments.length - 1] = { ...last, to };
+    } else {
+      segments.push({ from: change.minute, to, state: change.state, manual });
+    }
+  }
+  return segments;
 }
