@@ -22,7 +22,16 @@ function build(date: string, ...parts: [ActivityState, number][]): RuleDay {
   return day(date, ...segments);
 }
 
-const kinds = (days: RuleDay[]) => checkDrivingTime(days).findings.map((f) => f.kind);
+const REST_KINDS = ['daily_rest', 'reduced_daily_rests', 'weekly_rest'];
+/** The driving findings only: the rest checks have their own tests below. */
+const kinds = (days: RuleDay[]) =>
+  checkDrivingTime(days)
+    .findings.map((f) => f.kind)
+    .filter((k) => !REST_KINDS.includes(k));
+const restKinds = (days: RuleDay[]) =>
+  checkDrivingTime(days)
+    .findings.map((f) => f.kind)
+    .filter((k) => REST_KINDS.includes(k));
 
 describe('continuous driving', () => {
   it('lets 4 hours 30 stand and flags the minute after it', () => {
@@ -309,5 +318,408 @@ describe('the days as marked', () => {
 
   it('copes with no days at all', () => {
     expect(checkDrivingTime([])).toEqual({ days: new Map(), findings: [], weeks: [] });
+  });
+});
+
+// --- Rest ---------------------------------------------------------------------------------------------------------------------------
+
+const crewSeg = (from: number, to: number, state: ActivityState): DaySegment => ({
+  from,
+  to,
+  state,
+  manual: false,
+  crew: true,
+});
+
+/** Days from a start date, each given as the minutes of one stretch then the rest, from midnight: `[state, from, to]`. */
+function days(start: string, ...each: DaySegment[][]): RuleDay[] {
+  return each.map((segments, i) => ({
+    date: new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10),
+    segments,
+  }));
+}
+const rest = (from: number, to: number) => seg(from, to, 'rest');
+const drive = (from: number, to: number) => seg(from, to, 'drive');
+const work = (from: number, to: number) => seg(from, to, 'work');
+const unknownTime = (from: number, to: number) => seg(from, to, 'unknown');
+
+/** A working day, midnight to midnight: rest until 06:00, driving and 45 minutes' rest, and rest from 18:00 (a 12 hour rest). */
+const ordinary = (): DaySegment[] => [
+  rest(0, 360),
+  drive(360, 630),
+  rest(630, 675),
+  drive(675, 900),
+  rest(900, 1440),
+];
+
+describe('daily rest', () => {
+  // Every case starts with a rest of 10 hours (to 10:00 on the 2nd), so the first 24 hours run to 10:00 on the 3rd, and ends with
+  // days of rest so that the last window is held in full.
+  const start = (): DaySegment[] => [rest(0, 600), work(600, 1440)];
+  const restDays = (): DaySegment[][] => [[rest(0, 1440)], [rest(0, 1440)]];
+  const rested = (...second: DaySegment[]) =>
+    restKinds(days('2026-11-02', start(), second, ...restDays()));
+
+  it('is met by rests of 9 hours or more, each within 24 hours of the last', () => {
+    expect(restKinds(days('2026-11-02', ordinary(), ordinary(), ordinary(), ordinary()))).toEqual(
+      [],
+    );
+  });
+
+  it('flags 24 hours with no rest of 9 hours, where they began and the longest rest seen in them', () => {
+    // A 2 hour rest from 05:00 to 07:00 on the 3rd, and the next rest only from 20:00, past the 24 hours.
+    const check = checkDrivingTime(
+      days(
+        '2026-11-02',
+        start(),
+        [work(0, 300), rest(300, 420), work(420, 1200), rest(1200, 1440)],
+        ...restDays(),
+      ),
+    );
+    expect(check.findings.filter((f) => f.kind === 'daily_rest')).toEqual([
+      { kind: 'daily_rest', date: '2026-11-02', minute: 600, minutes: 120, limitMinutes: 540 },
+    ]);
+  });
+
+  it('counts only the part of a rest inside the 24 hours: a 10 hour rest that begins 18 hours in is not enough', () => {
+    // The rest runs 04:00 to 14:00 on the 3rd, but the 24 hours end at 10:00, so 6 hours of it are inside.
+    expect(rested(work(0, 240), rest(240, 840), work(840, 1440))).toEqual(['daily_rest']);
+    // The same rest beginning 15 hours in (01:00 to 11:00) has exactly 9 hours inside.
+    expect(rested(work(0, 60), rest(60, 660), work(660, 1440))).toEqual([]);
+  });
+
+  it('is not met by a rest with a minute too few inside the 24 hours', () => {
+    expect(rested(work(0, 60), rest(60, 700), work(700, 1440))).toEqual([]);
+    expect(rested(work(0, 61), rest(61, 700), work(700, 1440))).toEqual(['daily_rest']);
+  });
+
+  it('does not take a rest of 3 hours in the day as the start of new 24 hours: the 9 hours after it are what is looked for', () => {
+    // 3 hours of rest from 14:00 to 17:00 on the 2nd, then work, then 9 hours from 21:00 (to 06:00 on the 3rd).
+    const split = days(
+      '2026-11-02',
+      [rest(0, 600), work(600, 840), rest(840, 1020), work(1020, 1260), rest(1260, 1440)],
+      [rest(0, 360), work(360, 1200), rest(1200, 1440)],
+      ...restDays(),
+    );
+    expect(restKinds(split)).toEqual([]);
+  });
+
+  it('does not count time not known against the driver: it may have been the rest', () => {
+    // The 3rd from 00:00 to 11:40 is not known: it could have been a long rest. With work there instead it is flagged.
+    expect(rested(unknownTime(0, 700), work(700, 1440))).toEqual([]);
+    expect(rested(work(0, 700), work(700, 1440))).toEqual(['daily_rest']);
+    // A day with no record at all is time not known, the same.
+    expect(
+      restKinds([
+        { date: '2026-11-02', segments: start() },
+        { date: '2026-11-04', segments: [rest(0, 1440)] },
+        { date: '2026-11-05', segments: [rest(0, 1440)] },
+      ]),
+    ).toEqual([]);
+    // And a day that did not read.
+    expect(
+      restKinds([
+        { date: '2026-11-02', segments: start() },
+        { date: '2026-11-03', segments: undefined },
+        { date: '2026-11-04', segments: [rest(0, 1440)] },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('judges only the 24 hours the days hold all of, so the days at the ends never make a flag', () => {
+    // A rest to 10:00 and work to the end of the days: the 24 hours are not all there.
+    expect(restKinds(days('2026-11-02', start()))).toEqual([]);
+    expect(restKinds(days('2026-11-02', [work(0, 1440)], [work(0, 1440)]))).toEqual([]);
+    // Once the days run on to the end of the 24 hours the same stretch is flagged.
+    expect(restKinds(days('2026-11-02', start(), [work(0, 1440)]))).toEqual(['daily_rest']);
+  });
+
+  it('leaves out time with a crew of two drivers, whose daily rest may be taken within 30 hours', () => {
+    const crewDays = (): RuleDay[] =>
+      days(
+        '2026-11-02',
+        [rest(0, 600), crewSeg(600, 1440, 'work')],
+        [crewSeg(0, 1440, 'work')],
+        ...restDays(),
+      );
+    expect(restKinds(crewDays())).toEqual([]);
+    // The same days with one driver are flagged.
+    expect(restKinds(days('2026-11-02', start(), [work(0, 1440)], ...restDays()))).toEqual([
+      'daily_rest',
+    ]);
+  });
+});
+
+/** Stretches laid end to end from midnight, cut into days; the last day is filled out with work so that no rest runs to the end. */
+function chain(date: string, ...parts: [ActivityState, number][]): RuleDay[] {
+  const all: DaySegment[] = [];
+  let at = 0;
+  for (const [state, minutes] of parts) {
+    all.push(seg(at, at + minutes, state));
+    at += minutes;
+  }
+  const dayCount = Math.ceil(at / 1440);
+  all.push(seg(at, dayCount * 1440, 'work'));
+  return Array.from({ length: dayCount }, (_, i) => ({
+    date: new Date(Date.parse(`${date}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10),
+    segments: all
+      .filter((s) => s.to > i * 1440 && s.from < (i + 1) * 1440)
+      .map((s) => ({
+        ...s,
+        from: Math.max(s.from, i * 1440) - i * 1440,
+        to: Math.min(s.to, (i + 1) * 1440) - i * 1440,
+      })),
+  }));
+}
+
+describe('a rest on a ferry or train, interrupted to drive on or off', () => {
+  const daily = (restParts: [ActivityState, number][]) =>
+    restKinds(chain('2026-11-02', ['rest', 1500], ['work', 900], ...restParts, ['work', 600]));
+
+  it('is joined into one rest when it is interrupted at most twice for an hour in all', () => {
+    // Rest 4h, 30 minutes of driving, 6h 10 of rest: one rest of 10h 40 once joined.
+    expect(
+      daily([
+        ['rest', 240],
+        ['drive', 30],
+        ['rest', 370],
+      ]),
+    ).toEqual([]);
+    // Twice, for 25 and 35 minutes (an hour in all).
+    expect(
+      daily([
+        ['rest', 200],
+        ['drive', 25],
+        ['rest', 150],
+        ['drive', 35],
+        ['rest', 190],
+      ]),
+    ).toEqual([]);
+  });
+
+  it('is not joined past that: 90 minutes, or a third interruption', () => {
+    expect(
+      daily([
+        ['rest', 240],
+        ['drive', 90],
+        ['rest', 310],
+      ]),
+    ).toEqual(['daily_rest']);
+    expect(
+      daily([
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+        ['drive', 10],
+        ['rest', 150],
+      ]),
+    ).toEqual(['daily_rest']);
+  });
+});
+
+describe('weekly rest', () => {
+  /** A day of working, 06:00 to 18:00 with a rest from 18:00 to 06:00 the day after (a regular 12 hour rest). */
+  const working = (): DaySegment[] => [rest(0, 360), work(360, 1080), rest(1080, 1440)];
+  const off = (): DaySegment[] => [rest(0, 1440)];
+
+  it('is met by a rest of 24 hours or more starting within six days of the last', () => {
+    // The weekly rest ends 06:00 on the 2nd; six working days; the next weekly rest starts 18:00 on the 7th, 5 days 12 hours on.
+    expect(
+      restKinds(
+        days('2026-11-01', off(), ...Array.from({ length: 6 }, working), off(), off(), working()),
+      ),
+    ).toEqual([]);
+  });
+
+  it('flags a weekly rest that did not start within six 24-hour periods, at the end of the six days', () => {
+    // Seven working days follow, with only 12 hour rests, and the next rest of 24 hours begins after 06:00 on the 8th.
+    const all = days(
+      '2026-11-01',
+      off(),
+      ...Array.from({ length: 7 }, working),
+      off(),
+      off(),
+      working(),
+    );
+    const found = checkDrivingTime(all).findings.filter((f) => f.kind === 'weekly_rest');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ date: '2026-11-08', minute: 360, limitMinutes: 8640 });
+  });
+
+  it('does not flag a week that runs on past the days it was seen in', () => {
+    expect(restKinds(days('2026-11-01', off(), working(), working(), working()))).toEqual([]);
+  });
+
+  it('does not count a gap of days with no record against the driver: it may have been the weekly rest', () => {
+    const withGap = [
+      ...days('2026-11-01', off(), working(), working()),
+      ...days('2026-11-10', working(), off(), off(), working()),
+    ];
+    expect(restKinds(withGap)).toEqual([]);
+    // The same days with working days filling the gap are flagged.
+    const filled = days(
+      '2026-11-01',
+      off(),
+      ...Array.from({ length: 8 }, working),
+      off(),
+      off(),
+      working(),
+    );
+    expect(restKinds(filled)).toEqual(['weekly_rest']);
+  });
+});
+
+describe('reduced daily rests by the part inside the 24 hours', () => {
+  const weekly: [ActivityState, number] = ['rest', 2000];
+  const cycles = (workMinutes: number): [ActivityState, number][] =>
+    Array.from(
+      { length: 4 },
+      () =>
+        [
+          ['work', workMinutes],
+          ['rest', 600],
+        ] as [ActivityState, number][],
+    ).flat();
+
+  it('counts a 10 hour rest that begins 14 hours in: all 10 hours are inside', () => {
+    const found = checkDrivingTime(
+      chain('2026-11-02', weekly, ...cycles(840), ['work', 300]),
+    ).findings;
+    expect(found.filter((f) => f.kind === 'reduced_daily_rests').map((f) => f.minutes)).toEqual([
+      4,
+    ]);
+    expect(found.filter((f) => f.kind === 'daily_rest')).toEqual([]);
+  });
+
+  it('does not count a 10 hour rest that begins 18 hours in: it is a missing daily rest, and is reported as that alone', () => {
+    const found = checkDrivingTime(
+      chain('2026-11-02', weekly, ...cycles(1080), ['work', 300]),
+    ).findings;
+    expect(found.filter((f) => f.kind === 'reduced_daily_rests')).toEqual([]);
+    expect(found.filter((f) => f.kind === 'daily_rest').length).toBeGreaterThan(0);
+  });
+});
+
+describe('reduced daily rests', () => {
+  /** A day ending in a rest of the given length, from the minute after the working: rest from 06:00-ish to give the day a 10 hour rest. */
+  const tenHours = (): DaySegment[] => [rest(0, 360), work(360, 1080), rest(1080, 1440)];
+  // The rest across midnight runs 18:00 to 06:00 the next day: 12 hours. For 10 hours end the work at 20:00 and start at 06:00.
+  const reducedDay = (): DaySegment[] => [rest(0, 360), work(360, 1200), rest(1200, 1440)];
+  const weeklyRestDay = (): DaySegment[] => [rest(0, 1440)];
+
+  it('allows three between weekly rests and flags the fourth', () => {
+    const three = days(
+      '2026-11-02',
+      weeklyRestDay(),
+      weeklyRestDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+    );
+    // Rests run 20:00 to 06:00 (10 hours): after the weekly rest, rests ending on the 5th, 6th, 7th and 8th morning are reduced.
+    const found = checkDrivingTime(three).findings.filter((f) => f.kind === 'reduced_daily_rests');
+    expect(found.map((f) => f.minutes)).toEqual([4]);
+    expect(found[0]).toMatchObject({ limitMinutes: 3 });
+    expect(
+      restKinds(
+        days(
+          '2026-11-02',
+          weeklyRestDay(),
+          weeklyRestDay(),
+          reducedDay(),
+          reducedDay(),
+          reducedDay(),
+          reducedDay(),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('begins the count again after a weekly rest', () => {
+    const all = days(
+      '2026-11-02',
+      weeklyRestDay(),
+      weeklyRestDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+      weeklyRestDay(),
+      weeklyRestDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+      reducedDay(),
+    );
+    expect(restKinds(all)).toEqual([]);
+  });
+
+  it('does not count a rest of 11 hours or more, or one with time not known in it', () => {
+    const regular = (): DaySegment[] => [rest(0, 360), work(360, 1080), rest(1080, 1440)];
+    expect(
+      restKinds(
+        days(
+          '2026-11-02',
+          weeklyRestDay(),
+          weeklyRestDay(),
+          regular(),
+          regular(),
+          regular(),
+          regular(),
+          regular(),
+          regular(),
+        ),
+      ),
+    ).toEqual([]);
+    const maybe = (): DaySegment[] => [
+      unknownTime(0, 100),
+      rest(100, 360),
+      work(360, 1200),
+      rest(1200, 1440),
+    ];
+    expect(
+      restKinds(
+        days(
+          '2026-11-02',
+          weeklyRestDay(),
+          weeklyRestDay(),
+          maybe(),
+          maybe(),
+          maybe(),
+          maybe(),
+          maybe(),
+          maybe(),
+        ),
+      ),
+    ).toEqual([]);
+    expect(tenHours()).toHaveLength(3);
+  });
+
+  it('does not count a rest that might be the second part of a split rest, with another rest of 3 hours or more before it', () => {
+    const split = (): DaySegment[] => [
+      rest(0, 360),
+      work(360, 600),
+      rest(600, 780),
+      work(780, 1200),
+      rest(1200, 1440),
+    ];
+    expect(
+      restKinds(
+        days(
+          '2026-11-02',
+          weeklyRestDay(),
+          weeklyRestDay(),
+          split(),
+          split(),
+          split(),
+          split(),
+          split(),
+          split(),
+        ),
+      ),
+    ).toEqual([]);
   });
 });

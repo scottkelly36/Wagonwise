@@ -145,3 +145,13 @@ time, not just a display of it, and a wrong red mark on a named driver is a real
 the legal record", it says what is not checked (rest, working time, other rule sets, exemptions), and it never says a driver kept to the rules.
 It is built from the rules and tried on written cases, not yet against a reference analysis of a real card. For the DPIA (automated
 evaluation of a driver's hours), the solicitor, and the driver notice in the app (still to be decided by the owner).
+
+**Rest as well as driving (2026-11-29, no migration):** the same page now also marks a daily rest of 9 hours that the files do not show within 24 hours of
+the last, more than three daily rests under 11 hours between weekly rests, and a weekly rest that did not start within six days of the last, as
+possible infringements. Still worked out each time from the file and not stored. A missing rest is a judgement on what the card does not show, and
+time not known could have been the rest, so these are reported only where the files hold all of the period and time not known counts towards the
+rest; time with two drivers is left out. The same wording applies ("possible", "from the card files, not the legal record", what is not checked).
+Same points for the DPIA and the solicitor as the driving limits. Tried only on cases written from the rules: the one real-format sample has only
+one readable day with driving or work, so it says almost nothing about these checks, and nothing has been compared with a reference analysis of a real
+card. A rest on a ferry or train is recorded on the card like any other activity, so rests split by up to two stretches of an hour in all are counted
+as one (every driver is given that benefit), and a driving flag on the last day of a file, which ran the last activity on to midnight, was corrected.

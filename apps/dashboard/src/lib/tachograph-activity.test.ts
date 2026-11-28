@@ -161,6 +161,42 @@ describe('possible infringements in words', () => {
     ).toBe('Weeks of 2 Nov and the week after: 94h 30 of driving in the two weeks (limit 90h)');
   });
 
+  it('says the rest kinds with what the card shows, never that a rule was kept', () => {
+    expect(
+      findingText({
+        kind: 'daily_rest',
+        date: '2026-11-03',
+        minute: 600,
+        minutes: 120,
+        limitMinutes: 540,
+      }),
+    ).toBe(
+      '3 Nov: no daily rest of 9h seen in the 24 hours from 10:00 (the longest rest seen in them was 2h, counting any time not known)',
+    );
+    expect(
+      findingText({
+        kind: 'reduced_daily_rests',
+        date: '2026-11-07',
+        minute: 1200,
+        minutes: 4,
+        limitMinutes: 3,
+      }),
+    ).toBe(
+      '7 Nov: 4 daily rests of under 11h since the last weekly rest, from the one starting 20:00 (limit 3)',
+    );
+    expect(
+      findingText({
+        kind: 'weekly_rest',
+        date: '2026-11-08',
+        minute: 360,
+        minutes: 9000,
+        limitMinutes: 8640,
+      }),
+    ).toBe(
+      '8 Nov: no weekly rest of 24h or more had started by 06:00, six days after the last one ended',
+    );
+  });
+
   it('says a week and how many of its days there are records for', () => {
     expect(weekText({ weekStart: '2026-11-02', drivingMinutes: 2480, daysWithRecords: 5 })).toBe(
       'Week of 2 Nov: 41h 20 driving (5 of 7 days have records)',

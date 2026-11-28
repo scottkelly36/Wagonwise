@@ -203,7 +203,7 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
                 fileId: d.fileId,
                 ...(d.cardNumber === undefined ? {} : { cardNumber: d.cardNumber }),
                 segments:
-                  d.segments?.map(({ exceeds, ...s }) => ({
+                  d.segments?.map(({ exceeds, crew: _crew, ...s }) => ({
                     ...s,
                     ...(exceeds.length === 0 ? {} : { exceeds }),
                   })) ?? null,

@@ -143,6 +143,12 @@ export function findingText(f: TachographFinding): string {
       return `Week of ${dateText(f.date)}: ${driving} of driving in the week (limit ${limit})`;
     case 'fortnightly_driving':
       return `Weeks of ${dateText(f.date)} and the week after: ${driving} of driving in the two weeks (limit ${limit})`;
+    case 'daily_rest':
+      return `${dateText(f.date)}: no daily rest of ${limit} seen in the 24 hours from ${clockText(f.minute)} (the longest rest seen in them was ${driving}, counting any time not known)`;
+    case 'reduced_daily_rests':
+      return `${dateText(f.date)}: ${f.minutes} daily rests of under 11h since the last weekly rest, from the one starting ${clockText(f.minute)} (limit ${f.limitMinutes})`;
+    case 'weekly_rest':
+      return `${dateText(f.date)}: no weekly rest of 24h or more had started by ${clockText(f.minute)}, six days after the last one ended`;
   }
 }
 

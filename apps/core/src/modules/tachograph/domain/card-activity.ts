@@ -40,6 +40,8 @@ export interface ActivityChange {
   readonly state: ActivityState;
   /** Whether the card was in a tachograph. A change with the card out is a withdrawal (unknown) or something the driver entered. */
   readonly cardIn: boolean;
+  /** The card was in a tachograph that had two drivers (the crew bit): the co-driver rules apply, not the solo ones. */
+  readonly crew: boolean;
 }
 
 /** One day of a driver card's activity, as the card holds it. */
@@ -73,6 +75,8 @@ const ACTIVITY_MASK = 0x1800;
 const MINUTE_MASK = 0x07ff;
 /** With the card not in a tachograph: 1 when the activity was entered by hand, 0 when it is not known. */
 const ENTERED_BY_HAND = 0x4000;
+/** With the card in, the same bit says the vehicle had a crew (two drivers) rather than one. */
+const CREW = 0x4000;
 const STATES: readonly ActivityState[] = ['rest', 'available', 'work', 'drive'];
 
 /** The days of the activity file, oldest first, or nothing if the records do not add up. */
@@ -115,6 +119,7 @@ function walk(data: Uint8Array): CardDay[] | undefined {
         minute,
         state: known ? (STATES[(value & ACTIVITY_MASK) >> 11] as ActivityState) : 'unknown',
         cardIn,
+        crew: cardIn && (value & CREW) !== 0,
       });
     }
     days.push({
@@ -176,6 +181,8 @@ export interface DaySegment {
   readonly state: ActivityState;
   /** The card was out and the driver entered the activity by hand. */
   readonly manual: boolean;
+  /** Present, and true, when the vehicle had a crew of two drivers: left off for one driver, so a day of one driver is unchanged. */
+  readonly crew?: true;
 }
 
 const MINUTES_IN_A_DAY = 1440;
@@ -184,12 +191,16 @@ const MINUTES_IN_A_DAY = 1440;
  * The day as stretches of time: each change lasts until the next one, the last until midnight. Time before the first change is left
  * out (nothing is recorded for it). A day whose changes are not in time order does not read cleanly and gives `undefined`, never a
  * guess at what order was meant.
+ *
+ * `lastOfFile` is for the newest day in a file: a file stops recording where it was taken, which can be well before midnight, so the
+ * last change is not known to last that long and its stretch is left out (time that is not known) instead of run on to the end of the
+ * day. A day that a later file also holds is read from that file, where it is complete.
  */
-export function daySegments(day: CardDay): DaySegment[] | undefined {
+export function daySegments(day: CardDay, lastOfFile = false): DaySegment[] | undefined {
   const segments: DaySegment[] = [];
   for (const [i, change] of day.changes.entries()) {
     const next = day.changes[i + 1];
-    const to = next === undefined ? MINUTES_IN_A_DAY : next.minute;
+    const to = next === undefined ? (lastOfFile ? change.minute : MINUTES_IN_A_DAY) : next.minute;
     if (to < change.minute) return undefined;
     if (to === change.minute) continue;
     const manual = !change.cardIn && change.state !== 'unknown';
@@ -198,11 +209,18 @@ export function daySegments(day: CardDay): DaySegment[] | undefined {
       last !== undefined &&
       last.state === change.state &&
       last.manual === manual &&
+      (last.crew === true) === change.crew &&
       last.to === change.minute
     ) {
       segments[segments.length - 1] = { ...last, to };
     } else {
-      segments.push({ from: change.minute, to, state: change.state, manual });
+      segments.push({
+        from: change.minute,
+        to,
+        state: change.state,
+        manual,
+        ...(change.crew ? { crew: true as const } : {}),
+      });
     }
   }
   return segments;

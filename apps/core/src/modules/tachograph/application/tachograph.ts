@@ -249,14 +249,16 @@ export async function listActivity(
   to: string,
 ): Promise<Result<ActivityReport, Forbidden>> {
   if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
-  // The driving limits look back: a break, a daily rest and a week begin before the day they are seen in.
-  const readFrom = dateOf(mondayOf(dayNumber(from)) - 7);
+  // The limits look back: a break, a daily rest, a week begin before the day they are seen in, and a weekly rest is counted from the
+  // one before it. Three weeks back gives a weekly rest to count from for most of a window; any further back only finds more.
+  const readFrom = dateOf(mondayOf(dayNumber(from)) - 21);
   const found = await deps.files.cardFilesFor(companyId, driverId, readFrom, to, ACTIVITY_FILES);
   const read = new Map<string, { day: ReturnType<typeof daySegments>; shown: ActivityDay }>();
   for (const file of found) {
-    for (const day of readCardDays(file.data) ?? []) {
+    const fileDays = readCardDays(file.data) ?? [];
+    for (const [at, day] of fileDays.entries()) {
       if (day.date < readFrom || day.date > to || read.has(day.date)) continue;
-      const segments = daySegments(day);
+      const segments = daySegments(day, at === fileDays.length - 1);
       read.set(day.date, {
         day: segments,
         shown: {

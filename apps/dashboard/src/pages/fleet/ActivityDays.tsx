@@ -261,14 +261,22 @@ export function ActivityDays({
             <summary>What was checked, and what was not</summary>
             <p className="text-muted mt-8">
               Checked: driving with no break (4h 30, then 45 minutes, or 15 and then 30), daily
-              driving (9 hours, 10 twice a week), and 56 hours a week and 90 hours in two weeks,
-              under the assimilated EU rules GOV.UK gives for most goods vehicles over 3.5 tonnes.
-              Not checked: daily and weekly rest, working time, vehicles on GB domestic rules, and
-              exemptions. Time that is not known, and days with no record, are never counted against
-              the driver, and a week with days missing only shows the driving the files hold. A
-              fixed week runs Monday to Sunday, UTC. This is from the card files, not the legal
-              record: it is a pointer for someone trained to read a tachograph, not a finding that a
-              rule was broken, and nothing here says a driver kept to the rules.
+              driving (9 hours, 10 twice a week), and 56 hours a week and 90 hours in two weeks; a
+              daily rest of 9 hours (or 3 hours then 9) in each 24 hours after the last one; no more
+              than three daily rests under 11 hours between weekly rests; and a weekly rest of 24
+              hours or more starting within six days of the last. These are the assimilated EU rules
+              GOV.UK gives for most goods vehicles over 3.5 tonnes. Not checked: whether a weekly
+              rest was long enough (45 hours, or 24 made up later), working time, vehicles on GB
+              domestic rules, exemptions, and anything the files do not hold. A rest broken by up to
+              two stretches of an hour in all (as a ferry or train allows) is counted as one, since
+              the card does not say when one was. Driving is never counted from time that is not
+              known, and a week with days missing only shows the driving the files hold. A rest is
+              only reported missing where the files hold all of the 24 hours or six days, and time
+              that is not known, or days with no record, may have been the rest, so they count
+              towards it. Time with two drivers is left out of the daily rest check. A fixed week
+              runs Monday to Sunday, UTC. This is from the card files, not the legal record: it is a
+              pointer for someone trained to read a tachograph, not a finding that a rule was
+              broken, and nothing here says a driver kept to the rules.
             </p>
           </details>
         </div>
