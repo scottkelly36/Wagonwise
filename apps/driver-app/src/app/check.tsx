@@ -138,7 +138,7 @@ export default function CheckScreen() {
           <ScreenHeader title="Daily check" />
           <Text style={styles.empty} testID="check-nothing">
             {view?.vehicle == null
-              ? 'There is no vehicle to check yet. Your check will show once dispatch gives you a job with a vehicle, or your firm adds a check list for one.'
+              ? 'There is no vehicle to check yet. Your check will show once dispatch gives you a job with a vehicle, or your office gives you a vehicle and a check list for it.'
               : 'All checks are done for this vehicle today.'}
           </Text>
           {view !== undefined && canChangeVehicle(view) && (

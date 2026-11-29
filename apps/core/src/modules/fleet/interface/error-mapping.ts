@@ -6,10 +6,12 @@ import type {
   Forbidden,
   RegistrationTaken,
   InvalidCode,
+  LinkNotActive,
   LinkNotFound,
   TooManyAttempts,
 } from '../application/errors.js';
 import type {
+  InvalidCover,
   InvalidIdentifier,
   InvalidLabel,
   InvalidLinkTransition,
@@ -26,6 +28,8 @@ export type FleetError =
   | Forbidden
   | InvalidIdentifier
   | InvalidLabel
+  | InvalidCover
+  | LinkNotActive
   | InvalidCode
   | LinkNotFound
   | AlreadyLinked
@@ -43,6 +47,7 @@ export function statusFor(error: FleetError): number {
     case 'InvalidRegistration':
     case 'InvalidIdentifier':
     case 'InvalidLabel':
+    case 'InvalidCover':
     case 'InvalidCode':
       return 400;
     case 'FleetVehicleNotFound':
@@ -54,6 +59,7 @@ export function statusFor(error: FleetError): number {
     case 'CapacityReached':
     case 'RegistrationTaken':
     case 'AlreadyInvited':
+    case 'LinkNotActive':
     case 'InvalidLinkTransition':
       return 409;
     case 'TooManyAttempts':

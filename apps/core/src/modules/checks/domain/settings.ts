@@ -17,12 +17,18 @@ export interface CheckSettings {
   readonly blockOnDoNotDrive: boolean;
   /** How many months a check is kept. The firm chooses, as it is the controller of the records. */
   readonly retentionMonths: number;
+  /**
+   * A driver with no job may check any vehicle of the firm (a yard where drivers take whatever lorry is free). Off, the default:
+   * they check the regular vehicle the firm gave them, or a cover while one lasts, or the firm's only vehicle.
+   */
+  readonly driversPickAnyVehicle: boolean;
 }
 
 export const DEFAULT_SETTINGS: CheckSettings = {
   requiredBeforeJob: false,
   blockOnDoNotDrive: false,
   retentionMonths: DEFAULT_RETENTION_MONTHS,
+  driversPickAnyVehicle: false,
 };
 
 export function isValidRetention(months: number): boolean {

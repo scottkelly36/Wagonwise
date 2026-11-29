@@ -296,11 +296,17 @@ export const checkSettingsSchema = z.object({
   blockOnDoNotDrive: z.boolean(),
   /** How many months a check is kept; the firm chooses. A check with a defect not yet fixed is kept until it is. */
   retentionMonths: z.number().int().min(MIN_CHECK_RETENTION_MONTHS).max(MAX_CHECK_RETENTION_MONTHS),
+  /**
+   * A driver with no job may check any vehicle of the firm, for a yard where drivers take whatever lorry is free. Off (the default),
+   * they check the regular vehicle the firm gave them (or a cover for a while), or the firm's only vehicle.
+   */
+  driversPickAnyVehicle: z.boolean().default(false),
 });
 export type CheckSettingsDto = z.infer<typeof checkSettingsSchema>;
 
 /** `PUT` the same path. `retentionMonths` may be left out to keep what is set. */
 export const updateCheckSettingsRequestSchema = checkSettingsSchema.extend({
   retentionMonths: checkSettingsSchema.shape.retentionMonths.optional(),
+  driversPickAnyVehicle: z.boolean().optional(),
 });
 export type UpdateCheckSettingsRequest = z.infer<typeof updateCheckSettingsRequestSchema>;

@@ -1,6 +1,6 @@
 import type { Id } from '../../../shared/brand.js';
 import { err, ok, type Result, type TaggedError } from '../../../shared/result.js';
-import type { CompanyId } from './vehicle.js';
+import type { CompanyId, FleetVehicleId, StaffId } from './vehicle.js';
 
 export type DriverLinkId = Id<'DriverLinkId'>;
 // fleet owns its own DriverId, same brand name as identity's (decision 46), so a value either side
@@ -31,6 +31,51 @@ export interface DriverLink {
   readonly createdAt: Date;
   /** When it last moved to a settled status (active, declined or left). */
   readonly decidedAt?: Date | undefined;
+  /** The vehicle the company has given this driver as their regular one. A driver with no job checks this one. */
+  readonly usualVehicleId?: FleetVehicleId | undefined;
+  /** A temporary replacement (a spare, or a hire while theirs is fixed) and its last day (`YYYY-MM-DD`, UK). While it lasts it
+   *  stands in for the regular vehicle. */
+  readonly coverVehicleId?: FleetVehicleId | undefined;
+  readonly coverUntil?: string | undefined;
+  /** Who set the vehicles last, and when. */
+  readonly vehicleSetBy?: StaffId | undefined;
+  readonly vehicleSetAt?: Date | undefined;
+}
+
+/** The vehicle a driver takes out when they have no job: the cover while it lasts (`today` is a UK day, `YYYY-MM-DD`), else the
+ *  regular one. */
+export function effectiveVehicle(link: DriverLink, today: string): FleetVehicleId | undefined {
+  if (
+    link.coverVehicleId !== undefined &&
+    link.coverUntil !== undefined &&
+    link.coverUntil >= today
+  ) {
+    return link.coverVehicleId;
+  }
+  return link.usualVehicleId;
+}
+
+export interface InvalidCover extends TaggedError<'InvalidCover'> {
+  readonly reason: 'not_a_date' | 'in_the_past' | 'too_far_ahead';
+}
+
+/** The longest a cover may run. It is for a repair or a hire, not a permanent change, which is the regular vehicle's job. */
+export const MAX_COVER_DAYS = 120;
+
+/** A cover's last day: a real day, not yet past, and not further off than `MAX_COVER_DAYS`. */
+export function validateCoverEnd(until: string, today: string): Result<string, InvalidCover> {
+  const at = Date.parse(`${until}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(until) ||
+    Number.isNaN(at) ||
+    new Date(at).toISOString().slice(0, 10) !== until
+  ) {
+    return err({ tag: 'InvalidCover', reason: 'not_a_date' });
+  }
+  if (until < today) return err({ tag: 'InvalidCover', reason: 'in_the_past' });
+  const days = (at - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+  if (days > MAX_COVER_DAYS) return err({ tag: 'InvalidCover', reason: 'too_far_ahead' });
+  return ok(until);
 }
 
 /** The statuses that count as a live link: one per company and driver (a partial unique index

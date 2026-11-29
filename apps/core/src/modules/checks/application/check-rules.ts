@@ -59,6 +59,8 @@ export interface CheckSettingsInput {
   readonly blockOnDoNotDrive: boolean;
   /** Left out to keep what is set. */
   readonly retentionMonths?: number | undefined;
+  /** Left out to keep what is set. */
+  readonly driversPickAnyVehicle?: boolean | undefined;
 }
 
 /** Saves the firm's rules and how long it keeps its records. The retention may be left out to keep what is set. */
@@ -78,6 +80,7 @@ export async function updateCheckSettings(
     requiredBeforeJob: input.requiredBeforeJob,
     blockOnDoNotDrive: input.blockOnDoNotDrive,
     retentionMonths: input.retentionMonths ?? current.retentionMonths,
+    driversPickAnyVehicle: input.driversPickAnyVehicle ?? current.driversPickAnyVehicle,
   };
   await deps.settings.save(companyId, saved, staffId, deps.clock.now());
   return ok(saved);

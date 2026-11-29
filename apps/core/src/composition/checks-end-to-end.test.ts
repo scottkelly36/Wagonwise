@@ -22,8 +22,12 @@ const BETA = '22222222-2222-4222-8222-222222222222';
 const PAT = 'dddddddd-0000-4000-8000-000000000001'; // an active driver of ACME, on a job
 const SAM = 'dddddddd-0000-4000-8000-000000000002'; // an active driver of ACME, no job
 const OUTSIDER = 'dddddddd-0000-4000-8000-000000000003'; // drives for BETA
+const ALEX = 'dddddddd-0000-4000-8000-000000000004'; // an active driver of ACME, no job, who is given a vehicle below
 const LORRY = 'eeeeeeee-0000-4000-8000-000000000001';
 const LORRY2 = 'eeeeeeee-0000-4000-8000-000000000002';
+const BETA_VAN = 'eeeeeeee-0000-4000-8000-0000000000b1';
+const BETA_VAN2 = 'eeeeeeee-0000-4000-8000-0000000000b2';
+const BETA_LIST = 'aaaaaaaa-0000-4000-8000-0000000000b1';
 const CHECK = 'cccccccc-0000-4000-8000-000000000001';
 const LIST = 'aaaaaaaa-0000-4000-8000-000000000001';
 const OFFICE = '50000000-0000-4000-8000-000000000001'; // a dispatcher at ACME (staff ids are UUIDs)
@@ -87,7 +91,8 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
       insert into fleet.driver_links (id, company_id, driver_id, status, created_at, decided_at)
         values ('f1000000-0000-4000-8000-000000000001', '${ACME}', '${PAT}', 'active', now(), now()),
                ('f1000000-0000-4000-8000-000000000002', '${ACME}', '${SAM}', 'active', now(), now()),
-               ('f1000000-0000-4000-8000-000000000003', '${BETA}', '${OUTSIDER}', 'active', now(), now());
+               ('f1000000-0000-4000-8000-000000000003', '${BETA}', '${OUTSIDER}', 'active', now(), now()),
+               ('f1000000-0000-4000-8000-000000000004', '${ACME}', '${ALEX}', 'active', now(), now());
     `);
 
     const url = new URL(container.getConnectionUri());
@@ -105,6 +110,7 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
       [PAT]: 'pat@example.com',
       [SAM]: 'sam@example.com',
       [OUTSIDER]: 'out@example.com',
+      [ALEX]: 'alex@example.com',
     };
     const driverIdentities = {
       getIdentifier: (id: string) => Promise.resolve(identifiers[id] ?? null),
@@ -255,7 +261,7 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
     expect(assigned.statusCode).toBe(200);
   });
 
-  it('shows Pat the lists for the lorry on their job, not done yet; a driver with no job is offered the firm’s vehicles', async () => {
+  it('shows Pat the lists for the lorry on their job, not done yet; a driver with no job and no vehicle given to them has none', async () => {
     const mine = await app.inject({ method: 'GET', url: '/checks/mine', ...asDriver(PAT) });
     expect(mine.statusCode).toBe(200);
     const body = mine.json<{
@@ -268,15 +274,8 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
     ]);
 
     const none = await app.inject({ method: 'GET', url: '/checks/mine', ...asDriver(SAM) });
-    // Sam has no job, so there is nothing to take for granted: both of the firm's vehicles are offered, by name (migration 0114).
-    expect(none.json()).toEqual({
-      vehicle: null,
-      lists: [],
-      choices: [
-        { id: LORRY, name: 'Big Wagon' },
-        { id: LORRY2, name: 'Little Wagon' },
-      ],
-    });
+    // Sam has no job and the firm has not given Sam a vehicle, so there is no vehicle to check and none is offered (migration 0114).
+    expect(none.json()).toEqual({ vehicle: null, lists: [], choices: [] });
   });
 
   it('files Pat’s check with a defect, then a photo for it, and a retry changes nothing', async () => {
@@ -351,38 +350,142 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
     expect(photo.statusCode).toBe(404);
   });
 
-  it('lets a driver with no job pick a vehicle of the firm, see its lists, and file a check on it', async () => {
-    const chosen = await app.inject({
-      method: 'GET',
-      url: `/checks/mine?vehicleId=${LORRY}`,
-      ...asDriver(SAM),
-    });
-    expect(chosen.json()).toMatchObject({
-      vehicle: { id: LORRY, name: 'Big Wagon' },
-      // Pat did this list on the lorry this morning, and it is the vehicle's check, not Pat's.
-      lists: [{ template: { name: 'Tractor unit' }, doneToday: true }],
-    });
-    // A vehicle id that is nobody's, or malformed, is ignored or refused rather than trusted.
-    const nobody = await app.inject({
-      method: 'GET',
-      url: '/checks/mine?vehicleId=eeeeeeee-0000-4000-8000-0000000000ff',
-      ...asDriver(SAM),
-    });
-    expect(nobody.json()).toMatchObject({ vehicle: null, lists: [] });
-    expect(
-      (await app.inject({ method: 'GET', url: '/checks/mine?vehicleId=', ...asDriver(SAM) }))
-        .statusCode,
-    ).toBe(400);
+  describe('a driver with no job', () => {
+    const mine = (driver: string, query = '') =>
+      app.inject({ method: 'GET', url: `/checks/mine${query}`, ...asDriver(driver) }).then((r) =>
+        r.json<{
+          vehicle: { id: string; name: string } | null;
+          choices: { id: string; name: string }[];
+          lists: { doneToday: boolean }[];
+        }>(),
+      );
+    const setAny = (on: boolean) =>
+      ownerPool.query(
+        `insert into checks.settings (company_id, drivers_pick_any_vehicle) values ($1, $2)
+         on conflict (company_id) do update set drivers_pick_any_vehicle = excluded.drivers_pick_any_vehicle`,
+        [ACME, on],
+      );
 
-    // Filing looks the vehicle up under the driver's own scope, which only works because the firm's vehicles are readable to them.
-    const filed = await submit(
-      SAM,
-      [{ itemId: 'tyres', value: 'ok' }],
-      'cccccccc-0000-4000-8000-000000000009',
-      LORRY,
-    );
-    expect(filed.statusCode).toBe(201);
-    expect(filed.json()).toMatchObject({ result: 'clear' });
+    it('is offered no vehicle of the firm until the firm says so, and cannot reach one by asking for its id', async () => {
+      expect(await mine(SAM)).toEqual({ vehicle: null, lists: [], choices: [] });
+      expect(await mine(SAM, `?vehicleId=${LORRY}`)).toEqual({
+        vehicle: null,
+        lists: [],
+        choices: [],
+      });
+      // Nor can they file on it: the vehicle is not theirs to see.
+      const filed = await submit(
+        SAM,
+        [{ itemId: 'tyres', value: 'ok' }],
+        'cccccccc-0000-4000-8000-000000000008',
+        LORRY,
+      );
+      expect(filed.statusCode).toBe(400);
+      expect(filed.json()).toMatchObject({ tag: 'VehicleNotInCompany' });
+    });
+
+    it('may check any vehicle of a firm that has turned that on, and only while it is on', async () => {
+      await setAny(true);
+      const offered = await mine(SAM);
+      expect(offered.choices.map((c) => c.name)).toEqual(['Big Wagon', 'Little Wagon']);
+      expect(offered.vehicle).toBeNull();
+      // Pat did this list on the lorry this morning, and it is the vehicle's check, not Pat's.
+      expect(await mine(SAM, `?vehicleId=${LORRY}`)).toMatchObject({
+        vehicle: { id: LORRY, name: 'Big Wagon' },
+        lists: [{ doneToday: true }],
+      });
+      // A vehicle id that is nobody's is ignored, and an empty one refused.
+      expect(
+        (await mine(SAM, '?vehicleId=eeeeeeee-0000-4000-8000-0000000000ff')).vehicle,
+      ).toBeNull();
+      expect(
+        (await app.inject({ method: 'GET', url: '/checks/mine?vehicleId=', ...asDriver(SAM) }))
+          .statusCode,
+      ).toBe(400);
+      await setAny(false);
+      expect(await mine(SAM)).toEqual({ vehicle: null, lists: [], choices: [] });
+    });
+
+    it('checks the regular vehicle the firm gave them, with nothing to choose, and no other', async () => {
+      await ownerPool.query(
+        `update fleet.driver_links set usual_vehicle_id = $1 where driver_id = $2`,
+        [LORRY, ALEX],
+      );
+      const due = await mine(ALEX);
+      expect(due.vehicle).toEqual({ id: LORRY, name: 'Big Wagon' });
+      expect(due.choices).toEqual([{ id: LORRY, name: 'Big Wagon' }]);
+      expect(due.lists).toEqual([expect.objectContaining({ doneToday: true })]);
+      // Asking for the other vehicle changes nothing: it is not theirs to see.
+      expect((await mine(ALEX, `?vehicleId=${LORRY2}`)).vehicle).toEqual({
+        id: LORRY,
+        name: 'Big Wagon',
+      });
+
+      // Filing looks the vehicle up under the driver's own scope: it works for theirs and not for the firm's other one.
+      const filed = await submit(
+        ALEX,
+        [{ itemId: 'tyres', value: 'ok' }],
+        'cccccccc-0000-4000-8000-000000000009',
+        LORRY,
+      );
+      expect(filed.statusCode).toBe(201);
+      expect(filed.json()).toMatchObject({ result: 'clear' });
+      const other = await submit(
+        ALEX,
+        [{ itemId: 'tyres', value: 'ok' }],
+        'cccccccc-0000-4000-8000-00000000000a',
+        LORRY2,
+      );
+      expect(other.statusCode).toBe(400);
+      expect(other.json()).toMatchObject({ tag: 'VehicleNotInCompany' });
+    });
+
+    it('checks a cover vehicle while it lasts, and the regular one again the day after', async () => {
+      await ownerPool.query(
+        `update fleet.driver_links set cover_vehicle_id = $1,
+           cover_until = (now() at time zone 'Europe/London')::date where driver_id = $2`,
+        [LORRY2, ALEX],
+      );
+      // Today is the cover's last day, so it still stands in.
+      expect((await mine(ALEX)).vehicle).toEqual({ id: LORRY2, name: 'Little Wagon' });
+      expect((await mine(ALEX)).choices).toEqual([{ id: LORRY2, name: 'Little Wagon' }]);
+      await ownerPool.query(
+        `update fleet.driver_links set cover_until = (now() at time zone 'Europe/London')::date - 1 where driver_id = $1`,
+        [ALEX],
+      );
+      expect((await mine(ALEX)).vehicle).toEqual({ id: LORRY, name: 'Big Wagon' });
+      await ownerPool.query(
+        `update fleet.driver_links set cover_vehicle_id = null, cover_until = null where driver_id = $1`,
+        [ALEX],
+      );
+    });
+
+    it('takes the firm’s only vehicle without being given it, until the firm has a second', async () => {
+      const built = await app.inject({
+        method: 'POST',
+        url: `/staff/checks/companies/${BETA}/templates`,
+        payload: { ...list, id: BETA_LIST },
+        ...asStaff('rival'),
+      });
+      expect(built.statusCode).toBe(201);
+      await ownerPool.query(
+        `insert into fleet.vehicles (id, company_id, name, height_m, width_m, length_m, gross_weight_t)
+         values ($1, $2, 'The Van', 3, 2, 6, 7.5)`,
+        [BETA_VAN, BETA],
+      );
+      expect(await mine(OUTSIDER)).toMatchObject({
+        vehicle: { id: BETA_VAN, name: 'The Van' },
+        choices: [{ id: BETA_VAN, name: 'The Van' }],
+      });
+      await ownerPool.query(
+        `insert into fleet.vehicles (id, company_id, name, height_m, width_m, length_m, gross_weight_t)
+         values ($1, $2, 'The Second Van', 3, 2, 6, 7.5)`,
+        [BETA_VAN2, BETA],
+      );
+      expect(await mine(OUTSIDER)).toEqual({ vehicle: null, lists: [], choices: [] });
+      // And one company's only vehicle is never seen from another: ACME's drivers do not get BETA's.
+      expect((await mine(SAM)).choices).toEqual([]);
+    });
   });
 
   it('refuses a colleague filing against Pat’s check id, and answers that do not fit the questions', async () => {
@@ -409,9 +512,9 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
       });
       expect(response.statusCode).toBe(200);
       const { checks } = response.json<{ checks: Record<string, unknown>[] }>();
-      // Pat's, and Sam's on the lorry with no job (filed above).
+      // Pat's, and Alex's on the lorry they were given, with no job (filed above).
       expect(checks).toHaveLength(2);
-      expect(checks.find((c) => c.driverLabel === 'sam@example.com')).toMatchObject({
+      expect(checks.find((c) => c.driverLabel === 'alex@example.com')).toMatchObject({
         vehicleName: 'Big Wagon',
         result: 'clear',
       });

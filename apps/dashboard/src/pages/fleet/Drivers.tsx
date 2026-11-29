@@ -2,7 +2,11 @@ import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFormTracking } from '../../hooks/use-form-tracking';
 import { inviteDriverProblems } from '../../lib/portal-forms';
 import { useConfirm, useNotify } from '../../components/feedback-context';
-import type { DriverLinkDto } from '@wagonwise/contracts/fleet';
+import type {
+  AssignDriverVehicleRequest,
+  DriverLinkDto,
+  FleetVehicleDto,
+} from '@wagonwise/contracts/fleet';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import * as companiesApi from '../../api/companies';
@@ -10,6 +14,13 @@ import * as fleetApi from '../../api/fleet';
 import { DataTable, type Column } from '../../components/DataTable';
 import { FieldError } from '../../components/FieldError';
 import { driverDisplayName, driverSubtext } from '../../lib/driver-name';
+import {
+  coverProblem,
+  lastCoverDay,
+  ukToday,
+  vehicleName,
+  vehicleSummary,
+} from '../../lib/driver-vehicle';
 import { identifierError } from '../../lib/forms';
 import { holds, isPlatform } from '../../state/access';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
@@ -44,6 +55,13 @@ export function Drivers() {
   const links = useQuery({
     queryKey: linksKey,
     queryFn: () => withAccessToken((token) => fleetApi.listDriverLinks(token, companyId as string)),
+    enabled: canManage && companyId !== undefined,
+  });
+
+  const vehicles = useQuery({
+    queryKey: ['fleet-vehicles', companyId],
+    queryFn: () =>
+      withAccessToken((token) => fleetApi.listFleetVehicles(token, companyId as string)),
     enabled: canManage && companyId !== undefined,
   });
 
@@ -103,6 +121,15 @@ export function Drivers() {
     },
   });
 
+  const assign = useMutation({
+    mutationFn: (input: { id: string; vehicles: AssignDriverVehicleRequest }) =>
+      withAccessToken((token) => fleetApi.assignDriverVehicle(token, input.id, input.vehicles)),
+    onSuccess: () => {
+      refreshLinks();
+      notify('Vehicle saved');
+    },
+  });
+
   const regenerateCode = useMutation({
     mutationFn: () =>
       withAccessToken((token) => fleetApi.regenerateCompanyCode(token, companyId as string)),
@@ -130,6 +157,8 @@ export function Drivers() {
     decline.error ??
     remove.error ??
     rename.error ??
+    assign.error ??
+    vehicles.error ??
     regenerateCode.error;
 
   const requested = links.data?.filter((l) => l.status === 'requested') ?? [];
@@ -212,6 +241,10 @@ export function Drivers() {
             empty="No drivers yet. Add some below."
             links={active}
             onRename={(id, label) => rename.mutateAsync({ id, label }).then(() => undefined)}
+            vehicles={vehicles.data}
+            onAssign={(id, request) =>
+              assign.mutateAsync({ id, vehicles: request }).then(() => undefined)
+            }
             renderActions={(link) => (
               <button
                 className="btn-danger"
@@ -423,6 +456,111 @@ function NameCell(props: {
   );
 }
 
+/**
+ * The vehicle a driver takes out when they have no job: the regular one the firm gives them, and a temporary cover (a spare, or a
+ * hire while theirs is fixed) with its last day, after which they are back on the regular one without anyone changing it. A driver on
+ * a job takes that job's vehicle, and a firm with one vehicle needs none given.
+ */
+function VehicleCell(props: {
+  link: DriverLinkDto;
+  vehicles: readonly FleetVehicleDto[];
+  onSave: (id: string, request: AssignDriverVehicleRequest) => Promise<void>;
+}) {
+  const today = ukToday();
+  const summary = vehicleSummary(props.link, props.vehicles, today);
+  const [editing, setEditing] = useState(false);
+  const [usual, setUsual] = useState('');
+  const [cover, setCover] = useState('');
+  const [until, setUntil] = useState('');
+  const [busy, setBusy] = useState(false);
+  const problem = coverProblem(cover, until, today);
+  const options = props.vehicles.map((v) => (
+    <option key={v.id} value={v.id}>
+      {vehicleName(props.vehicles, v.id)}
+    </option>
+  ));
+
+  if (!editing) {
+    return (
+      <span>
+        {summary.regular ?? <span className="text-muted">None given</span>}
+        {summary.cover !== undefined && (
+          <>
+            <br />
+            <small className="text-muted">Cover: {summary.cover}</small>
+          </>
+        )}{' '}
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            const covering = summary.cover !== undefined;
+            setUsual(props.link.usualVehicleId ?? '');
+            setCover(covering ? (props.link.coverVehicleId ?? '') : '');
+            setUntil(covering ? (props.link.coverUntil ?? '') : '');
+            setEditing(true);
+          }}
+        >
+          Change
+        </button>
+      </span>
+    );
+  }
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (problem !== undefined) return;
+        setBusy(true);
+        void props
+          .onSave(props.link.id, {
+            usualVehicleId: usual === '' ? null : usual,
+            cover: cover === '' ? null : { vehicleId: cover, until },
+          })
+          .then(() => setEditing(false))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label className="block">
+        Regular vehicle{' '}
+        <select value={usual} onChange={(e) => setUsual(e.target.value)}>
+          <option value="">None given</option>
+          {options}
+        </select>
+      </label>
+      <label className="block mt-8">
+        Temporary cover{' '}
+        <select value={cover} onChange={(e) => setCover(e.target.value)}>
+          <option value="">None</option>
+          {options}
+        </select>
+      </label>
+      {cover !== '' && (
+        <label className="block mt-8">
+          Last day of the cover{' '}
+          <input
+            type="date"
+            aria-describedby={`cover-problem-${props.link.id}`}
+            value={until}
+            min={today}
+            max={lastCoverDay(today)}
+            onChange={(e) => setUntil(e.target.value)}
+          />
+        </label>
+      )}
+      <FieldError id={`cover-problem-${props.link.id}`} message={problem} />
+      <div className="mt-8">
+        <button type="submit" disabled={busy || problem !== undefined}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>{' '}
+        <button type="button" className="secondary" onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function DriverLinksSection(props: {
   title: string;
   empty: string;
@@ -430,8 +568,11 @@ function DriverLinksSection(props: {
   renderActions: (link: DriverLinkDto) => ReactNode;
   /** Offered for drivers who have joined, so a company can name them. */
   onRename?: (id: string, label: string) => Promise<void>;
+  /** With the company's vehicles, for drivers who have joined: the vehicle each takes out when they have no job. */
+  vehicles?: readonly FleetVehicleDto[] | undefined;
+  onAssign?: (id: string, request: AssignDriverVehicleRequest) => Promise<void>;
 }) {
-  const { onRename } = props;
+  const { onRename, onAssign, vehicles } = props;
   const columns: Column<DriverLinkDto>[] = [
     {
       key: 'who',
@@ -440,6 +581,19 @@ function DriverLinksSection(props: {
       cell: (link) =>
         onRename === undefined ? whoText(link) : <NameCell link={link} onRename={onRename} />,
     },
+    ...(onAssign === undefined || vehicles === undefined
+      ? []
+      : [
+          {
+            key: 'vehicle',
+            header: 'Vehicle',
+            sortValue: (link: DriverLinkDto) =>
+              vehicleSummary(link, vehicles, ukToday()).regular ?? '',
+            cell: (link: DriverLinkDto) => (
+              <VehicleCell link={link} vehicles={vehicles} onSave={onAssign} />
+            ),
+          } satisfies Column<DriverLinkDto>,
+        ]),
     {
       key: 'since',
       header: 'Since',

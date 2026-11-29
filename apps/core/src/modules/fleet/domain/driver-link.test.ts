@@ -4,10 +4,12 @@ import {
   acceptInvitation,
   approveRequest,
   decline,
+  effectiveVehicle,
   inviteDriver,
   leave,
   normalizeIdentifier,
   requestToJoin,
+  validateCoverEnd,
   type DriverLink,
 } from './driver-link.js';
 
@@ -104,5 +106,51 @@ describe('leave', () => {
     expect(left.ok && left.value).toMatchObject({ status: 'left', decidedAt: t(2) });
     expect(leave(invited(), t(2)).ok).toBe(false);
     expect(left.ok && leave(left.value, t(3)).ok).toBe(false);
+  });
+});
+
+describe('which vehicle a driver with no job takes out', () => {
+  const base = {
+    id: makeId<'DriverLinkId'>('l1'),
+    companyId: makeId<'CompanyId'>('acme'),
+    status: 'active' as const,
+    createdAt: new Date('2026-10-01T00:00:00.000Z'),
+  };
+  const usual = makeId<'FleetVehicleId'>('usual');
+  const cover = makeId<'FleetVehicleId'>('cover');
+
+  it('is the regular vehicle, or the cover while it lasts, through its last day', () => {
+    const link = {
+      ...base,
+      usualVehicleId: usual,
+      coverVehicleId: cover,
+      coverUntil: '2026-10-09',
+    };
+    expect(effectiveVehicle(link, '2026-10-08')).toBe(cover);
+    expect(effectiveVehicle(link, '2026-10-09')).toBe(cover);
+    expect(effectiveVehicle(link, '2026-10-10')).toBe(usual);
+    expect(effectiveVehicle({ ...base, usualVehicleId: usual }, '2026-10-10')).toBe(usual);
+    expect(effectiveVehicle(base, '2026-10-10')).toBeUndefined();
+    // A cover vehicle that was deleted leaves only its date, and does nothing.
+    expect(
+      effectiveVehicle({ ...base, usualVehicleId: usual, coverUntil: '2026-10-20' }, '2026-10-10'),
+    ).toBe(usual);
+  });
+
+  it('takes a cover that ends today or later, within the limit, and a real day', () => {
+    expect(validateCoverEnd('2026-10-01', '2026-10-01')).toEqual({ ok: true, value: '2026-10-01' });
+    expect(validateCoverEnd('2026-12-29', '2026-10-01').ok).toBe(true);
+    expect(validateCoverEnd('2026-09-30', '2026-10-01')).toEqual({
+      ok: false,
+      error: { tag: 'InvalidCover', reason: 'in_the_past' },
+    });
+    expect(validateCoverEnd('2027-01-31', '2026-10-01')).toEqual({
+      ok: false,
+      error: { tag: 'InvalidCover', reason: 'too_far_ahead' },
+    });
+    expect(validateCoverEnd('2026-02-30', '2026-10-01')).toEqual({
+      ok: false,
+      error: { tag: 'InvalidCover', reason: 'not_a_date' },
+    });
   });
 });

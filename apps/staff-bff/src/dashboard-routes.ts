@@ -106,6 +106,7 @@ import {
   fleetVehicleIdParamsSchema,
   inviteDriverRequestSchema,
   setDriverLinkLabelRequestSchema,
+  assignDriverVehicleRequestSchema,
   updateFleetVehicleRequestSchema,
 } from '@wagonwise/contracts/fleet';
 import {
@@ -828,6 +829,12 @@ const FORWARDS: readonly Forward[] = [
     path: '/staff/fleet/driver-links/:id/label',
     params: driverLinkIdParamsSchema,
     body: setDriverLinkLabelRequestSchema,
+  },
+  {
+    method: 'PUT',
+    path: '/staff/fleet/driver-links/:id/vehicle',
+    params: driverLinkIdParamsSchema,
+    body: assignDriverVehicleRequestSchema,
   },
   {
     method: 'GET',
