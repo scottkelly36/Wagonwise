@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useChecksDue } from '../api/use-checks';
-import { dueSummary } from '../lib/check-due';
+import { dueSummary, needsVehicleChoice } from '../lib/check-due';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { cardStyle, radius } from '../theme/tokens';
 import { Icon } from './ui/icon';
@@ -19,7 +19,13 @@ export function CheckDueCard() {
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const summary = view === undefined ? undefined : dueSummary(view);
+  const choosing = view !== undefined && needsVehicleChoice(view);
+  const summary =
+    view === undefined
+      ? undefined
+      : choosing
+        ? 'Choose the vehicle you are taking out'
+        : dueSummary(view);
   if (summary === undefined) return null;
 
   return (
@@ -27,14 +33,14 @@ export function CheckDueCard() {
       style={styles.card}
       onPress={() => router.push('/check')}
       accessibilityRole="button"
-      accessibilityLabel={`Daily check due. ${summary}`}
+      accessibilityLabel={`${choosing ? 'Daily check' : 'Daily check due'}. ${summary}`}
       testID="check-due-card"
     >
       <View style={styles.badge}>
         <Icon name="clipboard-check-outline" size={28} color={colors.accent} />
       </View>
       <View style={styles.text}>
-        <Text style={styles.title}>Daily check due</Text>
+        <Text style={styles.title}>{choosing ? 'Daily check' : 'Daily check due'}</Text>
         <Text style={styles.subtitle} numberOfLines={1}>
           {summary}
         </Text>

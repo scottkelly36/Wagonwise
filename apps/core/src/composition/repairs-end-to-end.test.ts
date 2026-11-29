@@ -105,7 +105,10 @@ describe('repairs end to end (real RLS, real scopes)', () => {
         belongsToCompany: async (v, c) => (await fleet.getVehicleCompanyId(v)) === c,
         find: () => Promise.resolve(null),
       },
-      driverVehicle: { currentVehicle: () => Promise.resolve(null) },
+      driverVehicle: {
+        currentVehicle: () => Promise.resolve(null),
+        companyVehicles: () => Promise.resolve([]),
+      },
       membership: { isActiveDriverOfCompany: () => Promise.resolve(false) },
       driverIdentities: {
         getIdentifier: () => Promise.resolve(null),

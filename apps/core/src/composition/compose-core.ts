@@ -977,6 +977,23 @@ export function composeCore(
               name: vehicle.name,
             };
       },
+      // The vehicles of every company the driver is an active member of, read in the driver's own request scope (migration 0114
+      // lets a driver see them).
+      companyVehicles: async (driverId) => {
+        const identifier = await identity.getDriverIdentifier(driverId);
+        if (identifier === null) return [];
+        const companies = await fleet.activeCompaniesOfDriver(driverId, identifier);
+        const perCompany = await Promise.all(
+          companies.map(async (c) =>
+            (await fleet.listCompanyVehicles(c.id)).map((v) => ({
+              id: makeId<'FleetVehicleId'>(v.id),
+              companyId: makeId<'CompanyId'>(c.id),
+              name: v.name,
+            })),
+          ),
+        );
+        return perCompany.flat();
+      },
     },
     membership: {
       isActiveDriverOfCompany: (driverId, companyId) =>

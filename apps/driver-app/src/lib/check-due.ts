@@ -11,6 +11,8 @@ export interface DueRow {
 export interface DueView {
   readonly vehicle: { readonly id: string; readonly name: string } | null;
   readonly rows: readonly DueRow[];
+  /** The vehicles a driver with no job could check; empty while a job decides the vehicle. */
+  readonly choices: readonly { readonly id: string; readonly name: string }[];
 }
 
 /**
@@ -30,7 +32,7 @@ export function mergeDue(
       queued.some((q) => q.templateId === list.template.id && q.vehicleId === vehicle.id);
     return { template: list.template, state: waiting ? 'waiting' : 'due' };
   });
-  return { vehicle, rows };
+  return { vehicle, rows, choices: due.choices };
 }
 
 export function dueRows(view: DueView): DueRow[] {
@@ -46,4 +48,14 @@ export function dueSummary(view: DueView): string | undefined {
   return due.length === 1
     ? `${first.template.name} on ${view.vehicle.name}`
     : `${due.length} checks on ${view.vehicle.name}`;
+}
+
+/** A driver with no job, at a firm with check lists for several of its vehicles, has to say which one they are taking out. */
+export function needsVehicleChoice(view: DueView): boolean {
+  return view.vehicle === null && view.choices.length > 0;
+}
+
+/** Whether there is more than one vehicle to pick from, so "Change vehicle" is worth showing. */
+export function canChangeVehicle(view: DueView): boolean {
+  return view.vehicle !== null && view.choices.length > 1;
 }

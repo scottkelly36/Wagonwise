@@ -1,6 +1,6 @@
 import { checksDueResponseSchema, type ChecksDueResponse } from '@wagonwise/contracts/checks';
 
-import { dueRows, dueSummary, mergeDue } from './check-due';
+import { canChangeVehicle, dueRows, dueSummary, mergeDue, needsVehicleChoice } from './check-due';
 
 function template(id: string, name: string) {
   return {
@@ -48,9 +48,57 @@ describe('mergeDue', () => {
   });
 
   it('has nothing for a driver with no vehicle', () => {
-    const view = mergeDue({ vehicle: null, lists: [] }, []);
-    expect(view).toEqual({ vehicle: null, rows: [] });
+    const view = mergeDue({ vehicle: null, choices: [], lists: [] }, []);
+    expect(view).toEqual({ vehicle: null, rows: [], choices: [] });
     expect(dueSummary(view)).toBeUndefined();
+    expect(needsVehicleChoice(view)).toBe(false);
+  });
+});
+
+describe('a driver with no job', () => {
+  const choices = [
+    { id: 'lorry-1', name: 'Big Wagon' },
+    { id: 'lorry-2', name: 'Little Wagon' },
+  ];
+
+  it('is asked which vehicle when the firm has lists for several and none is chosen', () => {
+    const view = mergeDue({ vehicle: null, choices, lists: [] }, []);
+    expect(needsVehicleChoice(view)).toBe(true);
+    expect(canChangeVehicle(view)).toBe(false);
+    expect(view.choices).toEqual(choices);
+    // Nothing to say about a check until a vehicle is chosen.
+    expect(dueSummary(view)).toBeUndefined();
+  });
+
+  it('checks the vehicle chosen, and can change it only when there is another to pick', () => {
+    const chosen = mergeDue(
+      checksDueResponseSchema.parse({
+        vehicle: choices[0],
+        choices,
+        lists: [{ template: template('a', 'Tractor unit'), doneToday: false }],
+      }),
+      [],
+    );
+    expect(needsVehicleChoice(chosen)).toBe(false);
+    expect(canChangeVehicle(chosen)).toBe(true);
+    expect(dueSummary(chosen)).toBe('Tractor unit on Big Wagon');
+
+    const only = mergeDue(
+      checksDueResponseSchema.parse({
+        vehicle: choices[0],
+        choices: [choices[0]],
+        lists: [{ template: template('a', 'Tractor unit'), doneToday: false }],
+      }),
+      [],
+    );
+    expect(canChangeVehicle(only)).toBe(false);
+  });
+
+  it('has no choices while a job decides the vehicle (an older server sends none at all)', () => {
+    const view = mergeDue(due([{ id: 'a', name: 'Tractor unit', doneToday: false }]), []);
+    expect(view.choices).toEqual([]);
+    expect(needsVehicleChoice(view)).toBe(false);
+    expect(canChangeVehicle(view)).toBe(false);
   });
 });
 

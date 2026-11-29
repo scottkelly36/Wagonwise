@@ -83,7 +83,12 @@ describe('settings', () => {
     const { deps } = setup();
     expect(await getCheckSettings(deps, viewer, acme)).toEqual({
       ok: true,
-      value: { requiredBeforeJob: false, blockOnDoNotDrive: false, retentionMonths: 12 },
+      value: {
+        requiredBeforeJob: false,
+        blockOnDoNotDrive: false,
+        retentionMonths: 12,
+        driversPickAnyVehicle: false,
+      },
     });
     const changed = await updateCheckSettings(deps, manager, staffId, acme, {
       requiredBeforeJob: true,
@@ -92,6 +97,38 @@ describe('settings', () => {
     expect(changed.ok && changed.value.requiredBeforeJob).toBe(true);
     const read = await getCheckSettings(deps, viewer, acme);
     expect(read.ok && read.value.requiredBeforeJob).toBe(true);
+  });
+
+  it('keep the firm’s choice of letting drivers check any vehicle unless it is changed, and change it on its own', async () => {
+    const { deps } = setup();
+    const on = await updateCheckSettings(deps, manager, staffId, acme, {
+      requiredBeforeJob: false,
+      blockOnDoNotDrive: false,
+      driversPickAnyVehicle: true,
+    });
+    expect(on.ok && on.value.driversPickAnyVehicle).toBe(true);
+    // Left out, it is kept; a viewer cannot change it.
+    const kept = await updateCheckSettings(deps, manager, staffId, acme, {
+      requiredBeforeJob: true,
+      blockOnDoNotDrive: false,
+    });
+    expect(kept.ok && [kept.value.requiredBeforeJob, kept.value.driversPickAnyVehicle]).toEqual([
+      true,
+      true,
+    ]);
+    const off = await updateCheckSettings(deps, manager, staffId, acme, {
+      requiredBeforeJob: true,
+      blockOnDoNotDrive: false,
+      driversPickAnyVehicle: false,
+    });
+    expect(off.ok && off.value.driversPickAnyVehicle).toBe(false);
+    expect(
+      await updateCheckSettings(deps, viewer, staffId, acme, {
+        requiredBeforeJob: false,
+        blockOnDoNotDrive: false,
+        driversPickAnyVehicle: true,
+      }),
+    ).toEqual({ ok: false, error: { tag: 'Forbidden' } });
   });
 
   it('lets WagonWise staff change any company’s, and records who', async () => {

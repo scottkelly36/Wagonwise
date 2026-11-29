@@ -118,6 +118,7 @@ export function createFleetModule(deps: FleetModuleDeps): FleetModule {
     listDriverLinks: { links },
     settleDriverLink: { links, ids: deps.ids, clock: deps.clock },
     setDriverLinkLabel: { links },
+    assignDriverVehicle: { links, vehicles: repo, clock: deps.clock },
     companyCode: { codes, generator: codeGenerator, clock: deps.clock },
     driverIdentities: deps.driverIdentities,
     callerDirectory: deps.callers,

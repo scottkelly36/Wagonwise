@@ -52,6 +52,11 @@ const VALID = [
   ['POST', `/staff/fleet/driver-links/${ID}/decline`, undefined],
   ['POST', `/staff/fleet/driver-links/${ID}/remove`, undefined],
   ['PUT', `/staff/fleet/driver-links/${ID}/label`, { label: 'Dave (artic 3)' }],
+  [
+    'PUT',
+    `/staff/fleet/driver-links/${ID}/vehicle`,
+    { usualVehicleId: ID, cover: { vehicleId: ID, until: '2026-12-12' } },
+  ],
   ['GET', `/staff/fleet/companies/${ACME}/code`, undefined],
   ['POST', `/staff/fleet/companies/${ACME}/code/regenerate`, undefined],
   ['GET', `/staff/jobs/companies/${ACME}/jobs`, undefined],
@@ -210,6 +215,7 @@ describe('tachograph files', () => {
       ],
       ['GET', `/staff/tachograph/companies/${ACME}/files/not-an-id`, undefined],
       ['PUT', `/staff/tachograph/companies/${ACME}/drivers/${ID}/rules`, { ruleSet: 'eu' }],
+      ['PUT', `/staff/fleet/driver-links/${ID}/vehicle`, { usualVehicleId: ID }],
     ] as const;
     for (const [method, url, payload] of bad) {
       const response = await app.inject({

@@ -12,7 +12,9 @@ import {
   type FleetVehicleDto,
   type InviteDriverRequest,
   type UpdateFleetVehicleRequest,
+  assignDriverVehicleRequestSchema,
   setDriverLinkLabelRequestSchema,
+  type AssignDriverVehicleRequest,
 } from '@wagonwise/contracts/fleet';
 
 import { requestJson, throwUnlessSuccess } from './http';
@@ -122,6 +124,21 @@ export async function setDriverLinkLabel(
 ): Promise<DriverLinkDto> {
   const body = setDriverLinkLabelRequestSchema.parse({ label });
   const { status, json } = await requestJson('PUT', `/staff/fleet/driver-links/${id}/label`, {
+    body,
+    authorization: `Bearer ${accessToken}`,
+  });
+  throwUnlessSuccess(status, json, [200]);
+  return driverLinkSchema.parse(json);
+}
+
+/** The vehicle a driver takes out when they have no job: their regular one and a temporary cover with its last day. */
+export async function assignDriverVehicle(
+  accessToken: string,
+  id: string,
+  input: AssignDriverVehicleRequest,
+): Promise<DriverLinkDto> {
+  const body = assignDriverVehicleRequestSchema.parse(input);
+  const { status, json } = await requestJson('PUT', `/staff/fleet/driver-links/${id}/vehicle`, {
     body,
     authorization: `Bearer ${accessToken}`,
   });

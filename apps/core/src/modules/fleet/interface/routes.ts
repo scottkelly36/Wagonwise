@@ -1,4 +1,5 @@
 import {
+  assignDriverVehicleRequestSchema,
   createFleetVehicleRequestSchema,
   driverLinkIdParamsSchema,
   fleetCompanyIdParamsSchema,
@@ -15,6 +16,10 @@ import {
   regenerateCompanyCode,
   type CompanyCodeDeps,
 } from '../application/company-code.js';
+import {
+  assignDriverVehicle,
+  type AssignDriverVehicleDeps,
+} from '../application/assign-driver-vehicle.js';
 import {
   createFleetVehicle,
   type CreateFleetVehicleDeps,
@@ -58,6 +63,7 @@ export interface FleetRouteDeps {
   readonly inviteDriver: InviteDriverDeps;
   readonly listDriverLinks: { readonly links: Pick<DriverLinkRepository, 'listForCompany'> };
   readonly settleDriverLink: SettleDriverLinkDeps;
+  readonly assignDriverVehicle: AssignDriverVehicleDeps;
   readonly setDriverLinkLabel: SetDriverLinkLabelDeps;
   readonly companyCode: CompanyCodeDeps;
   /** Driver identifiers for showing staff who a requested or active link belongs to
@@ -117,6 +123,9 @@ function driverLinkDto(link: DriverLink, identifiers: ReadonlyMap<DriverId, Driv
     ...(who?.identifier === undefined ? {} : { driverIdentifier: who.identifier }),
     ...(who?.name === undefined ? {} : { driverName: who.name }),
     ...(link.label === undefined ? {} : { label: link.label }),
+    ...(link.usualVehicleId === undefined ? {} : { usualVehicleId: link.usualVehicleId }),
+    ...(link.coverVehicleId === undefined ? {} : { coverVehicleId: link.coverVehicleId }),
+    ...(link.coverUntil === undefined ? {} : { coverUntil: link.coverUntil }),
     ...(link.invitedIdentifier === undefined ? {} : { invitedIdentifier: link.invitedIdentifier }),
     status: link.status,
     createdAt: link.createdAt.toISOString(),
@@ -365,6 +374,41 @@ export function registerFleetRoutes(app: FastifyInstance, deps: FleetRouteDeps):
         caller: who.caller,
         linkId: makeId<'DriverLinkId'>(params.data.id),
         label: body.data.label,
+      });
+      if (!result.ok) return { status: statusFor(result.error), body: result.error };
+      const identifiers = await identifiersFor(deps.driverIdentities, [result.value]);
+      return { status: 200, body: driverLinkDto(result.value, identifiers) };
+    });
+    return send(request, reply, outcome);
+  });
+
+  // The vehicle a driver takes out when they have no job: their regular one, and a temporary replacement with an end date.
+  app.put('/staff/fleet/driver-links/:id/vehicle', async (request, reply) => {
+    const staffId = requireStaffId(request, reply);
+    if (staffId === undefined) return reply;
+
+    const params = driverLinkIdParamsSchema.safeParse(request.params);
+    const body = assignDriverVehicleRequestSchema.safeParse(request.body);
+    if (!params.success || !body.success) return send(request, reply, INVALID);
+    const who = await callerAndScope(staffId);
+    if (!who) return send(request, reply, FORBIDDEN);
+
+    const outcome = await deps.dataScopes.run(who.scope, async (): Promise<Outcome> => {
+      const result = await assignDriverVehicle(deps.assignDriverVehicle, {
+        caller: who.caller,
+        staffId: makeId<'StaffId'>(staffId),
+        linkId: makeId<'DriverLinkId'>(params.data.id),
+        usualVehicleId:
+          body.data.usualVehicleId === null
+            ? null
+            : makeId<'FleetVehicleId'>(body.data.usualVehicleId),
+        cover:
+          body.data.cover === null
+            ? null
+            : {
+                vehicleId: makeId<'FleetVehicleId'>(body.data.cover.vehicleId),
+                until: body.data.cover.until,
+              },
       });
       if (!result.ok) return { status: statusFor(result.error), body: result.error };
       const identifiers = await identifiersFor(deps.driverIdentities, [result.value]);

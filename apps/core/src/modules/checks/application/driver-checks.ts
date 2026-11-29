@@ -5,6 +5,7 @@ import {
   appliesToVehicle,
   type CheckTemplate,
   type CheckTemplateId,
+  type CompanyId,
   type VehicleId,
 } from '../domain/check-template.js';
 import {
@@ -50,26 +51,69 @@ export interface DueList {
 export interface ChecksDue {
   readonly vehicle: { readonly id: VehicleId; readonly name: string } | null;
   readonly lists: readonly DueList[];
+  /** The vehicles a driver with no job can check (those the firm has a list for); empty while a job decides the vehicle. */
+  readonly choices: readonly { readonly id: VehicleId; readonly name: string }[];
 }
 
 /**
- * The check lists for the vehicle on the driver's current job, and which are done today. A driver with no job, or a
- * job with no vehicle yet, has nothing to check. A list counts as done when anyone has done it on that vehicle
- * today: it is the vehicle's daily walk-round, not each driver's.
+ * The check lists for the vehicle the driver is taking out, and which are done today. The vehicle on their current job decides it.
+ * A driver with no job (an owner-driver who never makes one for themselves, or a driver at the yard in the morning) checks a
+ * vehicle of their company: the one they chose last (`chosenVehicleId`), or the only one the firm has a list for, and `choices`
+ * says which they could pick. A list counts as done when anyone has done it on that vehicle today: it is the vehicle's daily
+ * walk-round, not each driver's.
  */
-export async function checksDue(deps: DriverCheckDeps, driverId: DriverId): Promise<ChecksDue> {
-  const vehicle = await deps.driverVehicle.currentVehicle(driverId);
-  if (vehicle === null) return { vehicle: null, lists: [] };
+export async function checksDue(
+  deps: DriverCheckDeps,
+  driverId: DriverId,
+  chosenVehicleId?: VehicleId,
+): Promise<ChecksDue> {
   const today = ukDay(deps.clock.now());
-  const all = await deps.templates.listForCompany(vehicle.companyId);
-  const lists: DueList[] = [];
-  for (const template of all.filter((t) => appliesToVehicle(t, vehicle.id))) {
-    lists.push({
-      template,
-      doneToday: await deps.checks.doneOnDay(template.id, vehicle.id, today),
-    });
+  const forVehicle = async (vehicle: {
+    readonly id: VehicleId;
+    readonly companyId: CompanyId;
+    readonly name: string;
+  }): Promise<DueList[]> => {
+    const all = await deps.templates.listForCompany(vehicle.companyId);
+    const lists: DueList[] = [];
+    for (const template of all.filter((t) => appliesToVehicle(t, vehicle.id))) {
+      lists.push({
+        template,
+        doneToday: await deps.checks.doneOnDay(template.id, vehicle.id, today),
+      });
+    }
+    return lists;
+  };
+
+  const job = await deps.driverVehicle.currentVehicle(driverId);
+  if (job !== null) {
+    return {
+      vehicle: { id: job.id, name: job.name },
+      lists: await forVehicle(job),
+      choices: [],
+    };
   }
-  return { vehicle: { id: vehicle.id, name: vehicle.name }, lists };
+
+  // No job: offer the company's vehicles that have a list, so a firm that uses no lists never shows a driver anything.
+  const own = await deps.driverVehicle.companyVehicles(driverId);
+  const listsByCompany = new Map<CompanyId, readonly CheckTemplate[]>();
+  const choices: { id: VehicleId; companyId: CompanyId; name: string }[] = [];
+  for (const vehicle of own) {
+    let templates = listsByCompany.get(vehicle.companyId);
+    if (templates === undefined) {
+      templates = await deps.templates.listForCompany(vehicle.companyId);
+      listsByCompany.set(vehicle.companyId, templates);
+    }
+    if (templates.some((t) => appliesToVehicle(t, vehicle.id))) choices.push({ ...vehicle });
+  }
+  choices.sort((a, b) => a.name.localeCompare(b.name));
+  const picked =
+    choices.find((c) => c.id === chosenVehicleId) ??
+    (choices.length === 1 ? choices[0] : undefined);
+  return {
+    vehicle: picked === undefined ? null : { id: picked.id, name: picked.name },
+    lists: picked === undefined ? [] : await forVehicle(picked),
+    choices: choices.map((c) => ({ id: c.id, name: c.name })),
+  };
 }
 
 export interface SubmitCheckInput {

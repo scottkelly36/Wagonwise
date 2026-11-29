@@ -27,6 +27,7 @@ const photo = { contentType: 'image/jpeg', dataBase64: 'AAAA' };
 
 const cases = [
   ['GET', '/checks/mine', undefined],
+  ['GET', '/checks/mine?vehicleId=lorry-1', undefined],
   ['POST', '/checks', submission],
   ['PUT', `/checks/${ID}/photos/tyres`, photo],
 ] as const;
@@ -75,6 +76,17 @@ describe('checks routes', () => {
       const response = await app.inject({ method, url, payload, headers: AUTH });
       expect(response.statusCode).toBe(400);
     }
+    expect(coreClient.calls).toEqual([]);
+  });
+
+  it('400s an empty vehicle choice on the check lists, without calling core', async () => {
+    const { app, coreClient } = buildApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/checks/mine?vehicleId=',
+      headers: AUTH,
+    });
+    expect(response.statusCode).toBe(400);
     expect(coreClient.calls).toEqual([]);
   });
 });

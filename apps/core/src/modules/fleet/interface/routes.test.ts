@@ -63,6 +63,7 @@ function buildApp(): {
     listDriverLinks: { links },
     settleDriverLink: { links, ids, clock },
     setDriverLinkLabel: { links },
+    assignDriverVehicle: { links, vehicles: repo, clock },
     companyCode: { codes, generator: new FixedCodeGenerator(['ABCD2345', 'WXYZ6789']), clock },
     driverIdentities: {
       getName: (id) => Promise.resolve(id === SAM ? SAM_NAME : null),
@@ -416,6 +417,125 @@ describe('driver links (P2-M2.6)', () => {
     expect((await put('x'.repeat(61), FLEET_USER_ID)).statusCode).toBe(400);
     expect((await put('Dave', VIEWER_ID)).statusCode).toBe(403);
     expect((await put('Dave', OUTSIDER_ID)).statusCode).toBe(404);
+  });
+
+  describe('the vehicle a driver takes out when they have no job', () => {
+    const LORRY = '44444444-4444-4444-8444-444444444444';
+    const SPARE = '55555555-5555-4555-8555-555555555555';
+    const THEIRS = '66666666-6666-4666-8666-666666666666';
+
+    async function active() {
+      const world = buildApp();
+      const id = await requestToJoin(world.links);
+      await approve(world, id);
+      for (const [vid, company] of [
+        [LORRY, companyA],
+        [SPARE, companyA],
+        [THEIRS, companyB],
+      ] as const) {
+        await world.repo.save({
+          id: makeId<'FleetVehicleId'>(vid),
+          companyId: makeId<'CompanyId'>(company),
+          name: vid === LORRY ? 'Big Wagon' : vid === SPARE ? 'Spare' : 'Theirs',
+          dimensions,
+        });
+      }
+      return { ...world, id };
+    }
+    async function approve(world: ReturnType<typeof buildApp>, id: string) {
+      await world.app.inject({
+        method: 'POST',
+        url: `/staff/fleet/driver-links/${id}/approve`,
+        ...asStaff(FLEET_USER_ID),
+      });
+    }
+    const put = (
+      app: ReturnType<typeof buildApp>['app'],
+      id: string,
+      payload: object,
+      staff: string = FLEET_USER_ID,
+    ) =>
+      app.inject({
+        method: 'PUT',
+        url: `/staff/fleet/driver-links/${id}/vehicle`,
+        payload,
+        ...asStaff(staff),
+      });
+
+    it('gives a driver a regular vehicle, and a cover with its last day, and clears them', async () => {
+      const { app, id } = await active();
+      const set = await put(app, id, {
+        usualVehicleId: LORRY,
+        cover: { vehicleId: SPARE, until: '2026-01-09' },
+      });
+      expect(set.statusCode).toBe(200);
+      expect(set.json()).toMatchObject({
+        usualVehicleId: LORRY,
+        coverVehicleId: SPARE,
+        coverUntil: '2026-01-09',
+      });
+      const cleared = await put(app, id, { usualVehicleId: null, cover: null });
+      expect(cleared.statusCode).toBe(200);
+      for (const key of ['usualVehicleId', 'coverVehicleId', 'coverUntil']) {
+        expect(cleared.json()).not.toHaveProperty(key);
+      }
+    });
+
+    it('shows each driver link with its vehicles in the list', async () => {
+      const { app, id } = await active();
+      await put(app, id, { usualVehicleId: LORRY, cover: null });
+      const list = await app.inject({
+        method: 'GET',
+        url: `/staff/fleet/companies/${companyA}/driver-links`,
+        ...asStaff(FLEET_USER_ID),
+      });
+      expect(list.json()).toMatchObject({ links: [{ usualVehicleId: LORRY }] });
+    });
+
+    it('refuses a vehicle of another company, a cover that has ended or runs too long, and a driver who has not joined', async () => {
+      const { app, id, links } = await active();
+      expect((await put(app, id, { usualVehicleId: THEIRS, cover: null })).statusCode).toBe(404);
+      expect(
+        (
+          await put(app, id, {
+            usualVehicleId: null,
+            cover: { vehicleId: THEIRS, until: '2026-01-09' },
+          })
+        ).statusCode,
+      ).toBe(404);
+      // The test clock starts on 1 January 2026.
+      for (const until of ['2025-12-31', '2026-06-01', 'next week', '2026-02-30']) {
+        const response = await put(app, id, {
+          usualVehicleId: null,
+          cover: { vehicleId: SPARE, until },
+        });
+        expect(response.statusCode, until).toBe(400);
+        expect(response.json()).toMatchObject({ tag: 'InvalidCover' });
+      }
+      const pending = await requestToJoin2(links);
+      expect((await put(app, pending, { usualVehicleId: LORRY, cover: null })).statusCode).toBe(
+        409,
+      );
+    });
+
+    it('is for staff with manage_fleet of that company, and no one else', async () => {
+      const { app, id } = await active();
+      const body = { usualVehicleId: LORRY, cover: null };
+      expect((await put(app, id, body, VIEWER_ID)).statusCode).toBe(403);
+      expect((await put(app, id, body, OUTSIDER_ID)).statusCode).toBe(404);
+      expect((await put(app, id, { nonsense: true })).statusCode).toBe(400);
+    });
+
+    async function requestToJoin2(links: InMemoryDriverLinkRepository): Promise<string> {
+      const link = requestLink(
+        makeId<'DriverLinkId'>('77777777-7777-4777-8777-777777777777'),
+        makeId<'CompanyId'>(companyA),
+        makeId<'DriverId'>('alex'),
+        new Date('2026-10-02T00:00:00.000Z'),
+      );
+      await links.save(link);
+      return link.id;
+    }
   });
 
   it('declines a request, which is turned down rather than removed', async () => {
