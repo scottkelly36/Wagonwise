@@ -34,6 +34,7 @@ import {
   tachographCompanyParamsSchema,
   tachographActivityParamsSchema,
   tachographActivityQuerySchema,
+  tachographDriverRulesRequestSchema,
   tachographFileParamsSchema,
   tachographHistoryParamsSchema,
   tachographSettingsSchema,
@@ -680,6 +681,13 @@ const FORWARDS: readonly Forward[] = [
     path: '/staff/tachograph/companies/:companyId/activity/:driverId',
     params: tachographActivityParamsSchema,
     query: tachographActivityQuerySchema,
+  },
+  // Which drivers' hours rules a driver's card files are checked against.
+  {
+    method: 'PUT',
+    path: '/staff/tachograph/companies/:companyId/drivers/:driverId/rules',
+    params: tachographActivityParamsSchema,
+    body: tachographDriverRulesRequestSchema,
   },
   {
     method: 'GET',

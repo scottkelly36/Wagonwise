@@ -488,7 +488,8 @@ download tracker works from. Scope and reasoning: `tachograph-download-scope.md`
 - **Which rules a driver is on (migration 0113, 2026-11-29):** `tachograph.driver_rules` (company, driver, `rule_set`: `assimilated` by default, `gb_domestic`,
   `gb_domestic_light_goods`), set by a manager with `PUT /staff/tachograph/companies/:companyId/drivers/:driverId/rules` (the driver must be one of the company's) and read by
   `listActivity`, which passes it to `checkDrivingTime(days, ruleSet)` and returns it as `ruleSet`. The domestic rules (`domain/domestic-rules.ts`) **replace** the EU
-  checks, they are not added to them. It is per driver, not per vehicle as the scope first said, because the card's vehicle records are not read.
+  checks, they are not added to them. It is per driver, not per vehicle as the scope first said, because the card's vehicle records are not read. The portal reaches core through
+  the staff BFF, which declares each route it forwards (`apps/staff-bff/src/dashboard-routes.ts`): a new staff route is not reachable from the portal until it is added there too.
 - **Retention:** the daily `prune-tachograph-files` task deletes files older than the firm's retention from the day received, never under 12 months.
   A driver deleting their account does **not** remove files they sent: the firm holds them as its own record (to be confirmed with the solicitor).
 - **Routes:** staff `GET/PUT /staff/tachograph/companies/:companyId/settings`, `GET/POST .../files`, `GET .../history/:kind/:subjectId` (every file for one driver card or vehicle unit), `PUT .../drivers/:driverId/rules` (which rules a driver is checked against), `GET/DELETE .../files/:fileId` (the download
