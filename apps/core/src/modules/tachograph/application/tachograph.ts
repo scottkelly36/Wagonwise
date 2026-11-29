@@ -22,12 +22,14 @@ import {
   type FileSummary,
   type FirmSettings,
   type InvalidFile,
+  type RuleSet,
   type StaffId,
 } from '../domain/tachograph.js';
 import type {
   CompanyAccounts,
   CompanyRoster,
   DriverCompanies,
+  DriverRulesRepository,
   FileRepository,
   SettingsRepository,
   StaffCaller,
@@ -45,6 +47,8 @@ export type FileNotFound = TaggedError<'FileNotFound'>;
 export interface TachographDeps {
   readonly settings: SettingsRepository;
   readonly files: FileRepository;
+  /** Which rules each driver's card is checked against. */
+  readonly rules: DriverRulesRepository;
   readonly companies: DriverCompanies;
   readonly roster: CompanyRoster;
   /** Without it nothing is held back; composition always supplies it. */
@@ -222,10 +226,14 @@ export interface ActivityDay {
 }
 
 export interface ActivityReport {
+  /** The rules the findings below were worked out against: the driver's setting. */
+  readonly ruleSet: RuleSet;
   readonly days: ActivityDay[];
   /** Possible infringements of the driving limits that start in these days, and weeks and fortnights that touch them. */
   readonly findings: Finding[];
   readonly weeks: WeekTotal[];
+  /** Domestic rules only: the working days that start in the window, by how they were dealt with. */
+  readonly workingDays?: { judged: number; exempt: number; notJudged: number };
 }
 
 const DAY_MS = 86_400_000;
@@ -241,7 +249,7 @@ const mondayOf = (day: number): number => day - ((day + 3) % 7);
  * file has a record for are left out. From the card files, not the legal record.
  */
 export async function listActivity(
-  deps: Pick<TachographDeps, 'files'>,
+  deps: Pick<TachographDeps, 'files' | 'rules'>,
   caller: StaffCaller,
   companyId: CompanyId,
   driverId: DriverId,
@@ -274,7 +282,8 @@ export async function listActivity(
   const everyDay = [...read.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, r]) => ({ date, segments: r.day }));
-  const check = checkDrivingTime(everyDay);
+  const ruleSet = await deps.rules.get(companyId, driverId);
+  const check = checkDrivingTime(everyDay, ruleSet);
   const days = [...read.values()]
     .map((r) => ({ ...r.shown, segments: check.days.get(r.shown.date) ?? undefined }))
     .filter((d) => d.date >= from && d.date <= to)
@@ -291,7 +300,43 @@ export async function listActivity(
         ? touches(f.date, 2)
         : f.date >= from && f.date <= to,
   );
-  return ok({ days, findings, weeks: check.weeks.filter((w) => touches(w.weekStart, 1)) });
+  const inWindow = (check.workingDays ?? []).filter((d) => d.date >= from && d.date <= to);
+  const count = (status: string): number => inWindow.filter((d) => d.status === status).length;
+  return ok({
+    ruleSet,
+    days,
+    findings,
+    weeks: check.weeks.filter((w) => touches(w.weekStart, 1)),
+    ...(check.workingDays === undefined
+      ? {}
+      : {
+          workingDays: {
+            judged: count('judged'),
+            exempt: count('exempt'),
+            notJudged: count('not_judged'),
+          },
+        }),
+  });
+}
+
+/**
+ * Sets which drivers' hours rules a driver's card is checked against. It changes only which checks are run when the days are opened: a
+ * driver nobody has set is checked against the assimilated EU rules. The driver must be one of the company's.
+ */
+export async function setDriverRules(
+  deps: Pick<TachographDeps, 'rules' | 'roster' | 'clock'>,
+  caller: StaffCaller,
+  staffId: StaffId,
+  companyId: CompanyId,
+  driverId: DriverId,
+  ruleSet: RuleSet,
+): Promise<Result<RuleSet, Forbidden | SubjectNotFound>> {
+  if (!canManage(caller, companyId)) return err({ tag: 'Forbidden' });
+  if (!(await deps.roster.isActiveDriver(companyId, driverId))) {
+    return err({ tag: 'SubjectNotFound' });
+  }
+  await deps.rules.set(companyId, driverId, ruleSet, staffId, deps.clock.now());
+  return ok(ruleSet);
 }
 
 /** The file exactly as it was received, so it can be handed on unaltered. */

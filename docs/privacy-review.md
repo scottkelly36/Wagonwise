@@ -146,6 +146,15 @@ the legal record", it says what is not checked (rest, working time, other rule s
 It is built from the rules and tried on written cases, not yet against a reference analysis of a real card. For the DPIA (automated
 evaluation of a driver's hours), the solicitor, and the driver notice in the app (still to be decided by the owner).
 
+**GB domestic rules for a driver (2026-11-29, migration 0113):** a manager can set, for each driver, which rules their card is checked against: the assimilated EU
+rules (the default), the GB domestic rules for goods vehicles, or the domestic rules without the duty limit. The setting (`tachograph.driver_rules`: company, driver, the
+choice, who set it and when) is a small new record about a named driver and sits with the firm's other tachograph settings under the same row-level security. The domestic
+rules replace the EU checks for that driver and mark driving past 10 hours, and time on duty past 11 hours, in a working day as possible infringements, with the same
+wording and the same limits as above. Still worked out each time from the file, not stored. The rule choice is the firm's: the card does not say which rules a journey was
+under, so a wrong choice gives wrong marks, which the portal says beside the choice. Same points for the DPIA and the solicitor, and the legal reading of the domestic
+rules (from GOV.UK and the Drivers' Hours (Goods Vehicles) (Modifications) Order 1986) should be checked by someone trained in drivers' hours. Tried only on cases written from
+the rules and seen in the portal with made-up data; nothing compared with a reference analysis of a real card.
+
 **Rest as well as driving (2026-11-29, no migration):** the same page now also marks a daily rest of 9 hours that the files do not show within 24 hours of
 the last, more than three daily rests under 11 hours between weekly rests, and a weekly rest that did not start within six days of the last, as
 possible infringements. Still worked out each time from the file and not stored. A missing rest is a judgement on what the card does not show, and

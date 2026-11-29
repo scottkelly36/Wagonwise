@@ -3,16 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   canStep,
   cardNumbersIn,
+  checkedNote,
   clockText,
   dayTotals,
   daysNewestFirst,
   durationText,
+  findingsHeading,
   findingText,
   hasExcess,
+  RULE_SETS,
   segmentText,
   stepWindow,
   weekText,
   windowEndingOn,
+  workingDaysText,
 } from './tachograph-activity';
 
 describe('how times are written', () => {
@@ -197,6 +201,31 @@ describe('possible infringements in words', () => {
     );
   });
 
+  it('says the GB domestic kinds as a working day, with what the card shows', () => {
+    expect(
+      findingText({
+        kind: 'domestic_daily_driving',
+        date: '2026-11-04',
+        minute: 330,
+        minutes: 630,
+        limitMinutes: 600,
+      }),
+    ).toBe(
+      '4 Nov: 10h 30 of driving in a working day, the 24 hours from the start of duty (limit 10h), over the limit from 05:30',
+    );
+    expect(
+      findingText({
+        kind: 'domestic_duty',
+        date: '2026-11-03',
+        minute: 1020,
+        minutes: 690,
+        limitMinutes: 660,
+      }),
+    ).toBe(
+      '3 Nov: 11h 30 on duty, driving and other work, in a working day with driving in it (limit 11h), over the limit from 17:00',
+    );
+  });
+
   it('says a week and how many of its days there are records for', () => {
     expect(weekText({ weekStart: '2026-11-02', drivingMinutes: 2480, daysWithRecords: 5 })).toBe(
       'Week of 2 Nov: 41h 20 driving (5 of 7 days have records)',
@@ -227,5 +256,63 @@ describe('possible infringements in words', () => {
       }),
     ).toBe(true);
     expect(hasExcess({ ...base, segments: null })).toBe(false);
+  });
+});
+
+describe('the rules a driver is checked against', () => {
+  it('offers the three sets, the EU rules first', () => {
+    expect(RULE_SETS.map((r) => r.value)).toEqual([
+      'assimilated',
+      'gb_domestic',
+      'gb_domestic_light_goods',
+    ]);
+  });
+
+  it('says what was checked for each, and never that a rule was kept', () => {
+    const eu = checkedNote('assimilated');
+    expect(eu).toContain('4h 30');
+    expect(eu).toContain('weekly rest');
+    const domestic = checkedNote('gb_domestic');
+    expect(domestic).toContain('10 hours of driving');
+    expect(domestic).toContain('11 hours on duty');
+    expect(domestic).toContain('none of the EU limits are');
+    expect(domestic).not.toContain('4h 30');
+    const light = checkedNote('gb_domestic_light_goods');
+    expect(light).toContain('the 11 hour duty limit is not checked');
+    expect(light).not.toContain('11 hours on duty');
+    for (const note of [eu, domestic, light]) {
+      expect(note).toContain('not the legal record');
+      expect(note.toLowerCase()).not.toContain('compliant');
+      expect(note.toLowerCase()).not.toContain('up to date');
+    }
+  });
+});
+
+describe('what the domestic check looked at', () => {
+  it('says how many working days were checked, and what became of the rest', () => {
+    expect(workingDaysText({ judged: 6, exempt: 0, notJudged: 0 })).toBe('6 working days checked');
+    expect(workingDaysText({ judged: 1, exempt: 2, notJudged: 3 })).toBe(
+      '1 working day checked, 2 in a week with no day over 4 hours of driving, which is exempt, 3 not checked, because where they started is not known (a rest of 24 hours or more has to be seen first)',
+    );
+  });
+
+  it('never says nothing was found when nothing was checked', () => {
+    expect(findingsHeading(0, undefined)).toBe('No possible infringements found in these days');
+    expect(findingsHeading(0, { judged: 4, exempt: 0, notJudged: 0 })).toBe(
+      'No possible infringements found in these days',
+    );
+    expect(findingsHeading(0, { judged: 4, exempt: 0, notJudged: 2 })).toBe(
+      'No possible infringements found in the working days that could be checked',
+    );
+    expect(findingsHeading(0, { judged: 0, exempt: 0, notJudged: 5 })).toBe(
+      'No working days could be checked in these days',
+    );
+    expect(findingsHeading(0, { judged: 0, exempt: 3, notJudged: 0 })).toBe(
+      'No possible infringements found in these days, but no working day was checked',
+    );
+    expect(findingsHeading(1, { judged: 0, exempt: 0, notJudged: 5 })).toBe(
+      '1 possible infringement in these days',
+    );
+    expect(findingsHeading(3, undefined)).toBe('3 possible infringements in these days');
   });
 });

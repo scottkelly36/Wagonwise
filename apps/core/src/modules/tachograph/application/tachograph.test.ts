@@ -12,12 +12,14 @@ import {
   listActivity,
   listMine,
   sendMyFile,
+  setDriverRules,
   setFirmSettings,
   uploadFile,
   type TachographDeps,
 } from './tachograph.js';
 import {
   InMemoryDriverCompanies,
+  InMemoryDriverRules,
   InMemoryFiles,
   InMemoryRoster,
   InMemorySettings,
@@ -38,6 +40,7 @@ function build(options: { paused?: boolean } = {}) {
   let n = 0;
   const deps = {
     settings: new InMemorySettings(),
+    rules: new InMemoryDriverRules(),
     files: new InMemoryFiles(),
     companies: new InMemoryDriverCompanies(),
     roster: new InMemoryRoster(),
@@ -542,7 +545,7 @@ describe("a driver's days, read from the card files held", () => {
     await send(deps, '2026-11-06', [worked('2026-11-02')], { driverId: 'kim' });
     expect(await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30')).toEqual({
       ok: true,
-      value: { days: [], findings: [], weeks: [] },
+      value: { ruleSet: 'assimilated', days: [], findings: [], weeks: [] },
     });
   });
 
@@ -587,7 +590,75 @@ describe("a driver's days, read from the card files held", () => {
     expect(later.ok && later.value.weeks).toHaveLength(1);
     // Asked about the 5th on: no finding, and no week without a day of it.
     const after = await listActivity(deps, manager, ACME, SAM, '2026-11-09', '2026-11-12');
-    expect(after).toEqual({ ok: true, value: { days: [], findings: [], weeks: [] } });
+    expect(after).toEqual({
+      ok: true,
+      value: { ruleSet: 'assimilated', days: [], findings: [], weeks: [] },
+    });
+  });
+
+  describe('which rules the driver is checked against', () => {
+    const findingKinds = async (deps: ReturnType<typeof build>) => {
+      const r = await listActivity(deps, manager, ACME, SAM, '2026-11-01', '2026-11-30');
+      return r.ok ? r.value : undefined;
+    };
+
+    it('is the assimilated EU rules until a manager sets another, which changes the checks run on the same file', async () => {
+      const deps = build();
+      // A 9 hour day of driving with no break: past 4 hours 30 under the EU rules, and nothing at all under the GB domestic rules.
+      await send(deps, '2026-11-06', [off('2026-11-01'), worked('2026-11-02')]);
+      const before = await findingKinds(deps);
+      expect(before?.ruleSet).toBe('assimilated');
+      expect(before?.findings.map((f) => f.kind)).toContain('continuous_driving');
+
+      expect(await setDriverRules(deps, manager, STAFF, ACME, SAM, 'gb_domestic')).toEqual({
+        ok: true,
+        value: 'gb_domestic',
+      });
+      const after = await findingKinds(deps);
+      expect(after?.ruleSet).toBe('gb_domestic');
+      expect(after?.findings).toEqual([]);
+      // The test card file leaves the first hour of a worked day unknown, so the start of its working day is not known: nothing was checked, which "findings: []" alone would not say.
+      expect(after?.workingDays).toEqual({ judged: 0, exempt: 0, notJudged: 1 });
+      expect(before?.workingDays).toBeUndefined();
+      expect(after?.days[1]?.segments?.every((seg) => seg.exceeds.length === 0)).toBe(true);
+
+      // And back again.
+      await setDriverRules(deps, manager, STAFF, ACME, SAM, 'assimilated');
+      expect((await findingKinds(deps))?.findings.map((f) => f.kind)).toContain(
+        'continuous_driving',
+      );
+    });
+
+    it('is for one driver of one company, and for whoever manages it', async () => {
+      const deps = build();
+      deps.roster.drivers.add(`${ACME}|alex`);
+      await setDriverRules(deps, manager, STAFF, ACME, SAM, 'gb_domestic_light_goods');
+      expect(await deps.rules.get(ACME, SAM)).toBe('gb_domestic_light_goods');
+      expect(await deps.rules.get(ACME, makeId<'DriverId'>('alex'))).toBe('assimilated');
+      expect(await deps.rules.get(BETA, SAM)).toBe('assimilated');
+
+      for (const caller of [dispatcher, rival]) {
+        expect(await setDriverRules(deps, caller, STAFF, ACME, SAM, 'gb_domestic')).toEqual({
+          ok: false,
+          error: { tag: 'Forbidden' },
+        });
+      }
+      expect(await deps.rules.get(ACME, SAM)).toBe('gb_domestic_light_goods');
+    });
+
+    it('is refused for someone who is not a driver of the company', async () => {
+      const deps = build();
+      expect(
+        await setDriverRules(
+          deps,
+          manager,
+          STAFF,
+          ACME,
+          makeId<'DriverId'>('stranger'),
+          'gb_domestic',
+        ),
+      ).toEqual({ ok: false, error: { tag: 'SubjectNotFound' } });
+    });
   });
 
   it('is for whoever manages that company, and no one else', async () => {

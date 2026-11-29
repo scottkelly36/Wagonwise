@@ -485,9 +485,14 @@ download tracker works from. Scope and reasoning: `tachograph-download-scope.md`
   rather than a shorter period when the records do not agree with each other (lengths, dates, pointers). First generation copy preferred (the only
   one checked against data), the second generation one when it is all there is. Checked against way-platform/tachograph-go's anonymised file:
   189 days, 83 with the card in use, also with the buffer turned so a record crosses its end. Shared record splitting is `domain/card-file-records.ts`.
+- **Which rules a driver is on (migration 0113, 2026-11-29):** `tachograph.driver_rules` (company, driver, `rule_set`: `assimilated` by default, `gb_domestic`,
+  `gb_domestic_light_goods`), set by a manager with `PUT /staff/tachograph/companies/:companyId/drivers/:driverId/rules` (the driver must be one of the company's) and read by
+  `listActivity`, which passes it to `checkDrivingTime(days, ruleSet)` and returns it as `ruleSet`. The domestic rules (`domain/domestic-rules.ts`) **replace** the EU
+  checks, they are not added to them. It is per driver, not per vehicle as the scope first said, because the card's vehicle records are not read. The portal reaches core through
+  the staff BFF, which declares each route it forwards (`apps/staff-bff/src/dashboard-routes.ts`): a new staff route is not reachable from the portal until it is added there too. The domestic rules also return `workingDays` (judged, exempt, not judged), so the portal can say what was actually checked.
 - **Retention:** the daily `prune-tachograph-files` task deletes files older than the firm's retention from the day received, never under 12 months.
   A driver deleting their account does **not** remove files they sent: the firm holds them as its own record (to be confirmed with the solicitor).
-- **Routes:** staff `GET/PUT /staff/tachograph/companies/:companyId/settings`, `GET/POST .../files`, `GET .../history/:kind/:subjectId` (every file for one driver card or vehicle unit), `GET/DELETE .../files/:fileId` (the download
+- **Routes:** staff `GET/PUT /staff/tachograph/companies/:companyId/settings`, `GET/POST .../files`, `GET .../history/:kind/:subjectId` (every file for one driver card or vehicle unit), `PUT .../drivers/:driverId/rules` (which rules a driver is checked against), `GET/DELETE .../files/:fileId` (the download
   is the file as received, base64 over JSON, with its original name and SHA-256); driver `GET /tachograph/mine` and
   `POST /tachograph/companies/:companyId/files`. Proof against real Postgres: `composition/tachograph-end-to-end.test.ts`.
 - **Portal:** Compliance, "Tachograph files" (`pages/fleet/Tachograph.tsx`, `lib/tachograph.ts`): the tracker, upload, files received, and the firm's two choices.
@@ -498,7 +503,8 @@ download tracker works from. Scope and reasoning: `tachograph-download-scope.md`
   against the limits (`domain/driving-rules.ts`: continuous, daily, weekly, fortnightly, assimilated rules) and returns the marked days, the
   possible infringements (driving, and since 2026-11-29 daily rest, reduced daily rests and a weekly rest within six days, judged on rest and unknown time
   joined so that nothing unseen is reported missing) and the weeks; the rules, what they leave out and the choices that keep them from flagging what cannot be seen are
-  in that file's header.
+  in that file's header. For a driver on the GB domestic rules the checks are 10 hours of driving and 11 hours on duty in a working day (a 24 hour window from the
+  start of duty), with a week of days under 4 hours of driving exempt: `domain/domestic-rules.ts`, header likewise. The shared time primitives are in `domain/rules-shared.ts`.
 - **Driver app:** More, "Send my tachograph file" (`app/tachograph.tsx`, `lib/tachograph-send.ts`, `lib/pick-card-file.ts`, `api/tachograph.ts`). Uses the
   native `expo-document-picker`, so it needs the 1.3.1 store build (1.3.0 was already out); the row and screen check `requireOptionalNativeModule('ExpoDocumentPicker')`
   and are hidden or say "update the app" on a build without it. The file is read with `fetch` and `FileReader`, so no file-system package is added.

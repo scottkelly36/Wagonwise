@@ -5,6 +5,7 @@ import type {
   FileSummary,
   FirmSettings,
   NewFile,
+  RuleSet,
   StaffId,
   StoredFile,
 } from '../domain/tachograph.js';
@@ -51,6 +52,18 @@ export interface CompanyAccounts {
 export interface SettingsRepository {
   get(companyId: CompanyId): Promise<FirmSettings>;
   set(companyId: CompanyId, settings: FirmSettings, by: StaffId, at: Date): Promise<void>;
+}
+
+/** Which drivers' hours rules each driver's card is checked against. A driver nobody has set is on the assimilated EU rules. */
+export interface DriverRulesRepository {
+  get(companyId: CompanyId, driverId: DriverId): Promise<RuleSet>;
+  set(
+    companyId: CompanyId,
+    driverId: DriverId,
+    ruleSet: RuleSet,
+    by: StaffId,
+    at: Date,
+  ): Promise<void>;
 }
 
 export interface FileRepository {

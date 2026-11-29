@@ -575,6 +575,43 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
     expect(report.weeks).toEqual([
       { weekStart: '2026-11-02', drivingMinutes: 1080, daysWithRecords: 3 },
     ]);
+    // Which rules a driver is checked against is the manager's choice. Until then it is the EU rules; set to the GB domestic rules, the same
+    // file gives no break or daily limit finding, and the choice is kept for that driver of that company (real rows, real RLS).
+    expect(
+      jsonOf<{ ruleSet: string }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30')).ruleSet,
+    ).toBe('assimilated');
+    const rulesUrl = `/staff/tachograph/companies/${ACME}/drivers/${SAM}/rules`;
+    const setRules = (who: string, payload: object, url = rulesUrl) =>
+      app.inject({ method: 'PUT', url, payload, ...as(who) });
+    expect((await setRules(DISPATCHER, { ruleSet: 'gb_domestic' })).statusCode).toBe(403);
+    expect((await setRules(RIVAL, { ruleSet: 'gb_domestic' })).statusCode).toBe(403);
+    expect((await setRules(MANAGER, { ruleSet: 'eu' })).statusCode).toBe(400);
+    expect(
+      (
+        await setRules(
+          MANAGER,
+          { ruleSet: 'gb_domestic' },
+          `${rulesUrl.replace(SAM, 'not-a-driver')}`,
+        )
+      ).statusCode,
+    ).toBe(404);
+    const domestic = await setRules(MANAGER, { ruleSet: 'gb_domestic' });
+    expect(domestic.statusCode).toBe(200);
+    expect(domestic.json()).toEqual({ ruleSet: 'gb_domestic' });
+    const asDomestic = jsonOf<{ ruleSet: string; findings: object[] }>(
+      await activity(MANAGER, 'from=2026-11-01&to=2026-11-30'),
+    );
+    expect(asDomestic).toMatchObject({
+      ruleSet: 'gb_domestic',
+      findings: [],
+      workingDays: { judged: 0, exempt: 0, notJudged: 2 },
+    });
+    expect((await setRules(MANAGER, { ruleSet: 'gb_domestic_light_goods' })).json()).toEqual({
+      ruleSet: 'gb_domestic_light_goods',
+    });
+    expect((await setRules(MANAGER, { ruleSet: 'assimilated' })).json()).toEqual({
+      ruleSet: 'assimilated',
+    });
     expect(
       jsonOf<{ days: object[] }>(await activity(MANAGER, 'from=2026-11-03&to=2026-11-03')).days,
     ).toHaveLength(1);
