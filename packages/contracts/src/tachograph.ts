@@ -299,6 +299,18 @@ export type TachographDriverRulesRequest = z.infer<typeof tachographDriverRulesR
 export const tachographDriverRulesResponseSchema = tachographDriverRulesRequestSchema;
 export type TachographDriverRulesResponse = TachographDriverRulesRequest;
 
+/**
+ * For a driver on the GB domestic rules: how the working days that start in the days asked for were dealt with. A result with no findings
+ * can mean nothing was judged: `notJudged` working days have a start that is not known, so they were not checked at all, and `exempt`
+ * ones fall in a week with no day certainly over 4 hours of driving.
+ */
+export const tachographWorkingDaysSchema = z.object({
+  judged: z.number().int().min(0),
+  exempt: z.number().int().min(0),
+  notJudged: z.number().int().min(0),
+});
+export type TachographWorkingDays = z.infer<typeof tachographWorkingDaysSchema>;
+
 export const tachographActivityResponseSchema = z.object({
   /** The rules the findings were worked out against, the driver's setting. */
   ruleSet: tachographRuleSetSchema.default('assimilated'),
@@ -307,6 +319,8 @@ export const tachographActivityResponseSchema = z.object({
   /** Possible infringements starting in these days, and weeks and fortnights that touch them. Empty means none were found, not that none occurred. */
   findings: z.array(tachographFindingSchema),
   weeks: z.array(tachographWeekSchema),
+  /** Only for the GB domestic rules. */
+  workingDays: tachographWorkingDaysSchema.optional(),
 });
 export type TachographActivityResponse = z.infer<typeof tachographActivityResponseSchema>;
 

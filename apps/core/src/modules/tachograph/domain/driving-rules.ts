@@ -42,7 +42,7 @@
  */
 
 import type { DaySegment } from './card-activity.js';
-import { domesticDays } from './domestic-rules.js';
+import { domesticDays, type WorkingDayResult } from './domestic-rules.js';
 import {
   dateOf,
   dayNumber,
@@ -83,6 +83,8 @@ export interface DrivingCheck {
   readonly days: ReadonlyMap<string, readonly FlaggedSegment[]>;
   readonly findings: readonly Finding[];
   readonly weeks: readonly WeekTotal[];
+  /** For the domestic rules only: each working day and whether it was judged, so a result with no findings can be told from one with no check. */
+  readonly workingDays?: readonly WorkingDayResult[];
 }
 
 export const LIMITS = {
@@ -475,6 +477,7 @@ export function checkDrivingTime(
         (x, y) => x.date.localeCompare(y.date) || x.minute - y.minute,
       ),
       weeks: weekly(sorted).weeks,
+      workingDays: domestic.workingDays,
     };
   }
   const a = continuous(tl);

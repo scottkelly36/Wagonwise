@@ -232,6 +232,8 @@ export interface ActivityReport {
   /** Possible infringements of the driving limits that start in these days, and weeks and fortnights that touch them. */
   readonly findings: Finding[];
   readonly weeks: WeekTotal[];
+  /** Domestic rules only: the working days that start in the window, by how they were dealt with. */
+  readonly workingDays?: { judged: number; exempt: number; notJudged: number };
 }
 
 const DAY_MS = 86_400_000;
@@ -298,11 +300,22 @@ export async function listActivity(
         ? touches(f.date, 2)
         : f.date >= from && f.date <= to,
   );
+  const inWindow = (check.workingDays ?? []).filter((d) => d.date >= from && d.date <= to);
+  const count = (status: string): number => inWindow.filter((d) => d.status === status).length;
   return ok({
     ruleSet,
     days,
     findings,
     weeks: check.weeks.filter((w) => touches(w.weekStart, 1)),
+    ...(check.workingDays === undefined
+      ? {}
+      : {
+          workingDays: {
+            judged: count('judged'),
+            exempt: count('exempt'),
+            notJudged: count('not_judged'),
+          },
+        }),
   });
 }
 

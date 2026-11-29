@@ -213,6 +213,9 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
               })),
               findings: result.value.findings,
               weeks: result.value.weeks,
+              ...(result.value.workingDays === undefined
+                ? {}
+                : { workingDays: result.value.workingDays }),
             },
           }
         : failure(result.error);

@@ -137,27 +137,54 @@ function weeksOverFourHours(timeline: readonly Interval[]): Set<number> {
 }
 
 /**
+ * How a working day was dealt with: `judged` against the limits; `exempt` because no day of its week is certainly over 4 hours of
+ * driving; `not_judged` because its start is not known (see the header), so a result without findings may be a result without a check.
+ */
+export type WorkingDayStatus = 'judged' | 'exempt' | 'not_judged';
+
+/** A working day with some driving or other work in it, by the day (UTC) it starts on. */
+export interface WorkingDayResult {
+  readonly date: string;
+  readonly status: WorkingDayStatus;
+}
+
+/**
  * Driving past 10 hours, and (unless `dutyLimit` is off) duty past 11 hours, in each working day, for the weeks that are not exempt.
  * `timeline` is every minute of the days given, as `timeline()` makes it.
  */
 export function domesticDays(
   timeline: readonly Interval[],
   dutyLimit: boolean,
-): { excess: Excess[]; findings: Finding[] } {
+): { excess: Excess[]; findings: Finding[]; workingDays: WorkingDayResult[] } {
   const excess: Excess[] = [];
   const findings: Finding[] = [];
+  const results: WorkingDayResult[] = [];
   const last = timeline.at(-1);
-  if (last === undefined) return { excess, findings };
+  if (last === undefined) return { excess, findings, workingDays: results };
   const busyWeeks = weeksOverFourHours(timeline);
 
   for (const day of workingDays(timeline)) {
-    if (!day.certain) continue;
+    // A window with nothing but availability in it is not a working day to judge or to count.
+    const worked = timeline.some(
+      (iv) =>
+        (iv.state === 'drive' || iv.state === 'work') && iv.start < day.end && iv.end > day.start,
+    );
+    if (!worked) continue;
+    const date = where(day.start).date;
+    if (!day.certain) {
+      results.push({ date, status: 'not_judged' });
+      continue;
+    }
     const seenTo = Math.min(day.end, last.end);
     const touched = new Set([
       mondayOf(Math.floor(day.start / DAY)),
       mondayOf(Math.floor((seenTo - 1) / DAY)),
     ]);
-    if (![...touched].some((week) => busyWeeks.has(week))) continue;
+    if (![...touched].some((week) => busyWeeks.has(week))) {
+      results.push({ date, status: 'exempt' });
+      continue;
+    }
+    results.push({ date, status: 'judged' });
 
     let driven = 0;
     let duty = 0;
@@ -202,5 +229,5 @@ export function domesticDays(
       });
     }
   }
-  return { excess, findings };
+  return { excess, findings, workingDays: results };
 }

@@ -601,7 +601,11 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
     const asDomestic = jsonOf<{ ruleSet: string; findings: object[] }>(
       await activity(MANAGER, 'from=2026-11-01&to=2026-11-30'),
     );
-    expect(asDomestic).toMatchObject({ ruleSet: 'gb_domestic', findings: [] });
+    expect(asDomestic).toMatchObject({
+      ruleSet: 'gb_domestic',
+      findings: [],
+      workingDays: { judged: 0, exempt: 0, notJudged: 2 },
+    });
     expect((await setRules(MANAGER, { ruleSet: 'gb_domestic_light_goods' })).json()).toEqual({
       ruleSet: 'gb_domestic_light_goods',
     });

@@ -5,6 +5,7 @@ import type {
   TachographActivityState,
   TachographDaySegment,
   TachographRuleSet,
+  TachographWorkingDays,
 } from '@wagonwise/contracts/tachograph';
 
 /** The words for each state, as a driver or an office would say them. */
@@ -203,4 +204,41 @@ export function checkedNote(ruleSet: TachographRuleSet): string {
     'Not checked: driving off the road in agriculture, forestry, quarrying or construction work, which does not count and which the card does not show; that an owner-driver is on duty only when driving or working on the vehicle or its load, where the card\'s "other work" may include more; days partly under the EU rules; exemptions. A working day is judged only where its start is known, which is after a rest of 24 hours or more known all the way, or straight after another working day, so the first days at the start of the period are not judged. Availability and time that is not known are not counted as duty. Many vehicles on the domestic rules have no tachograph, so the card may not hold those days. Times are UTC, and a week runs Monday to Sunday. ' +
     closing
   );
+}
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * What the GB domestic check actually looked at, so "no possible infringements" is never read as more than it is. A working day whose
+ * start is not known is not checked at all.
+ */
+export function workingDaysText(w: TachographWorkingDays): string {
+  const parts = [`${plural(w.judged, 'working day', 'working days')} checked`];
+  if (w.exempt > 0) {
+    parts.push(`${w.exempt} in a week with no day over 4 hours of driving, which is exempt`);
+  }
+  if (w.notJudged > 0) {
+    parts.push(
+      `${w.notJudged} not checked, because where they started is not known (a rest of 24 hours or more has to be seen first)`,
+    );
+  }
+  return parts.join(', ');
+}
+
+/** The heading over the findings: when nothing was found, it says how much was checked if that is not everything. */
+export function findingsHeading(
+  count: number,
+  workingDays: TachographWorkingDays | undefined,
+): string {
+  if (count === 1) return '1 possible infringement in these days';
+  if (count > 1) return `${count} possible infringements in these days`;
+  if (workingDays !== undefined && workingDays.judged === 0) {
+    return workingDays.notJudged > 0
+      ? 'No working days could be checked in these days'
+      : 'No possible infringements found in these days, but no working day was checked';
+  }
+  if (workingDays !== undefined && workingDays.notJudged > 0) {
+    return 'No possible infringements found in the working days that could be checked';
+  }
+  return 'No possible infringements found in these days';
 }

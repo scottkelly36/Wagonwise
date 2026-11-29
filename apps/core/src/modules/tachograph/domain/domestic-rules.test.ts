@@ -222,3 +222,26 @@ describe('GB domestic rules: where the start of a working day is not known', () 
     ]);
   });
 });
+
+describe('GB domestic rules: what was judged', () => {
+  const statuses = (days: RuleDay[]) =>
+    domestic(days).workingDays?.map((d) => `${d.date} ${d.status}`);
+
+  it('says which working days were checked, which were in an exempt week and which were not judged', () => {
+    // The first working day starts at the start of the days given: not judged. After a rest of 24 hours, a long day is judged.
+    expect(statuses(laid(MONDAY, ['drive', 300], ['rest', 1500], ['drive', 300]))).toEqual([
+      '2026-11-02 not_judged',
+      '2026-11-03 judged',
+    ]);
+    // A week in which no day is over 4 hours of driving is exempt, so its working days are not checked, and are said not to be.
+    expect(statuses(laid(MONDAY, QUIET, ['drive', 200]))).toEqual(['2026-11-03 exempt']);
+  });
+
+  it('does not count a stretch of nothing but availability as a working day', () => {
+    expect(statuses(laid(MONDAY, QUIET, ['available', 300]))).toEqual([]);
+  });
+
+  it('is not given for the EU rules', () => {
+    expect(checkDrivingTime(laid(MONDAY, QUIET, ['drive', 300])).workingDays).toBeUndefined();
+  });
+});

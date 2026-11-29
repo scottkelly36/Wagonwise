@@ -617,6 +617,9 @@ describe("a driver's days, read from the card files held", () => {
       const after = await findingKinds(deps);
       expect(after?.ruleSet).toBe('gb_domestic');
       expect(after?.findings).toEqual([]);
+      // The test card file leaves the first hour of a worked day unknown, so the start of its working day is not known: nothing was checked, which "findings: []" alone would not say.
+      expect(after?.workingDays).toEqual({ judged: 0, exempt: 0, notJudged: 1 });
+      expect(before?.workingDays).toBeUndefined();
       expect(after?.days[1]?.segments?.every((seg) => seg.exceeds.length === 0)).toBe(true);
 
       // And back again.

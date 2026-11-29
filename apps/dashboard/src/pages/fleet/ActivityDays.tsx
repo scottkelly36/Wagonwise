@@ -28,6 +28,8 @@ import {
   STATE_ORDER,
   weekText,
   WEEKLY_LIMIT_MINUTES,
+  findingsHeading,
+  workingDaysText,
   windowEndingOn,
 } from '../../lib/tachograph-activity';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
@@ -265,13 +267,12 @@ export function ActivityDays({
           role="region"
           aria-label="Possible infringements"
         >
-          <h3>
-            {findings.length === 0
-              ? 'No possible infringements found in these days'
-              : findings.length === 1
-                ? '1 possible infringement in these days'
-                : `${findings.length} possible infringements in these days`}
-          </h3>
+          <h3>{findingsHeading(findings.length, activity.data?.workingDays)}</h3>
+          {activity.data?.workingDays !== undefined && (
+            <p className="text-muted" data-testid="activity-working-days">
+              {workingDaysText(activity.data.workingDays)}.
+            </p>
+          )}
           {findings.length > 0 && (
             <ul>
               {findings.map((f) => (
