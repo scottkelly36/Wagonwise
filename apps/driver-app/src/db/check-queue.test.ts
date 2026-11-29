@@ -20,7 +20,7 @@ const mockPhotos: {
   content_type: string;
   data_base64: string;
 }[] = [];
-let mockCache: { json: string } | undefined;
+const mockCache = new Map<string, { json: string }>();
 let mockChoice: { vehicle_id: string } | undefined;
 
 // A minimal in-memory stand-in for the expo-sqlite calls this module uses, dispatching on the SQL text, like
@@ -48,8 +48,8 @@ jest.mock('expo-sqlite', () => ({
         mockChoice = { vehicle_id: p[0] as string };
       } else if (sql.startsWith('delete from check_vehicle_choice')) {
         mockChoice = undefined;
-      } else if (sql.startsWith('insert or replace into check_due_cache')) {
-        mockCache = { json: p[0] as string };
+      } else if (sql.startsWith('insert or replace into check_due_by_vehicle')) {
+        mockCache.set(p[0] as string, { json: p[1] as string });
       } else if (sql.startsWith('delete from check_photo_queue where check_id = ? and item_id')) {
         const i = mockPhotos.findIndex((r) => r.check_id === p[0] && r.item_id === p[1]);
         if (i >= 0) mockPhotos.splice(i, 1);
@@ -63,8 +63,11 @@ jest.mock('expo-sqlite', () => ({
       }
       return { changes: 1, lastInsertRowId: 0 };
     }),
-    getAllAsync: jest.fn(async (sql: string) => {
-      if (sql.includes('from check_due_cache')) return mockCache ? [mockCache] : [];
+    getAllAsync: jest.fn(async (sql: string, ...p: string[]) => {
+      if (sql.includes('from check_due_by_vehicle')) {
+        const row = mockCache.get(p[0] as string);
+        return row ? [row] : [];
+      }
       if (sql.includes('from check_vehicle_choice')) return mockChoice ? [mockChoice] : [];
       if (sql.includes('from check_photo_queue')) return [...mockPhotos];
       return [...mockChecks].sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -88,7 +91,8 @@ const photo = (itemId: string) => ({
 beforeEach(() => {
   mockChecks.length = 0;
   mockPhotos.length = 0;
-  mockCache = undefined;
+  mockCache.clear();
+  mockChoice = undefined;
 });
 
 describe('the offline check queue', () => {
@@ -138,6 +142,23 @@ describe('the offline check queue', () => {
     });
   });
 
+  it('keeps the last answer for each vehicle asked about, so an offline answer is always for the vehicle asked for', async () => {
+    const asked = (id: string, name: string) => ({
+      vehicle: { id, name },
+      choices: [
+        { id: 'lorry-1', name: 'Big Wagon' },
+        { id: 'lorry-2', name: 'Little Wagon' },
+      ],
+      lists: [],
+    });
+    await saveChecksDue(asked('lorry-1', 'Big Wagon'), 'lorry-1');
+    await saveChecksDue(asked('lorry-2', 'Little Wagon'), 'lorry-2');
+    expect((await readChecksDue('lorry-1'))?.vehicle?.name).toBe('Big Wagon');
+    expect((await readChecksDue('lorry-2'))?.vehicle?.name).toBe('Little Wagon');
+    // Nothing kept for a vehicle never asked about, and none for "no vehicle" that was not saved.
+    expect(await readChecksDue('lorry-3')).toBeUndefined();
+  });
+
   it('remembers the vehicle a driver with no job chose to check, and forgets it when asked', async () => {
     expect(await readChosenCheckVehicle()).toBeUndefined();
     await saveChosenCheckVehicle('lorry-2');
@@ -149,7 +170,7 @@ describe('the offline check queue', () => {
   });
 
   it('treats cached lists it can no longer read as none', async () => {
-    mockCache = { json: JSON.stringify({ nonsense: true }) };
+    mockCache.set('none', { json: JSON.stringify({ nonsense: true }) });
     expect(await readChecksDue()).toBeUndefined();
   });
 });

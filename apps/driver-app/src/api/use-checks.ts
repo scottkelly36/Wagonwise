@@ -50,10 +50,10 @@ export function useChecksDue(): {
     queryFn: async () => {
       try {
         const fresh = await checksApi.getChecksDue(accessToken, chosenId);
-        await saveChecksDue(fresh);
+        await saveChecksDue(fresh, chosenId);
         return fresh;
       } catch (error) {
-        const kept = await readChecksDue();
+        const kept = await readChecksDue(chosenId);
         if (kept === undefined) throw error;
         return kept;
       }

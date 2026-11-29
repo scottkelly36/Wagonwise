@@ -52,7 +52,9 @@ export default function JobsScreen() {
           </View>
         )}
 
-        {entry.kind === 'job' && <CheckDueCard />}
+        {/* With no job the card still shows (an owner-driver, or a driver at the yard in the morning), and when the job
+            lookup failed (a yard with no signal), where the last answer is kept on the phone. */}
+        {entry.kind !== 'checking' && <CheckDueCard />}
 
         {entry.kind === 'checking' && <ActivityIndicator size="large" color={colors.text} />}
 

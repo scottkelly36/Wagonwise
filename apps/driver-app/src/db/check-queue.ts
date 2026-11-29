@@ -16,7 +16,7 @@ import type { QueuedCheck } from '../lib/check-queue-flush';
 // photo itself is stored as base64, not a file path: the camera's cache file can be cleaned up by the OS long
 // before the upload succeeds.
 //
-// The last lists the server gave (`check_due_cache`) are kept too, so a driver who is offline at the vehicle can
+// The last lists the server gave (`check_due_by_vehicle`, one for each vehicle asked about) are kept too, so a driver who is offline at the vehicle can
 // still do the check: the lists were fetched earlier, when there was signal.
 
 let db: SQLite.SQLiteDatabase | undefined;
@@ -37,8 +37,8 @@ function getDb(): SQLite.SQLiteDatabase {
         data_base64 text not null,
         primary key (check_id, item_id)
       );
-      create table if not exists check_due_cache (
-        id integer primary key not null,
+      create table if not exists check_due_by_vehicle (
+        asked text primary key not null,
         json text not null,
         saved_at text not null
       );
@@ -133,18 +133,27 @@ export async function removeQueuedCheck(checkId: string): Promise<void> {
   await database.runAsync('delete from check_queue where check_id = ?', checkId);
 }
 
-export async function saveChecksDue(due: ChecksDueResponse): Promise<void> {
+/** The cache key: the vehicle the driver asked about, or `none` when they asked for no particular one. */
+const askedKey = (vehicleId: string | undefined): string => vehicleId ?? 'none';
+
+/**
+ * Keeps the server's answer for the vehicle asked about. It is kept for each vehicle asked about, so that with no signal an answer
+ * always belongs to the vehicle the driver asked for: "Check a different vehicle" never gets back the last vehicle's lists.
+ */
+export async function saveChecksDue(due: ChecksDueResponse, vehicleId?: string): Promise<void> {
   await getDb().runAsync(
-    'insert or replace into check_due_cache (id, json, saved_at) values (1, ?, ?)',
+    'insert or replace into check_due_by_vehicle (asked, json, saved_at) values (?, ?, ?)',
+    askedKey(vehicleId),
     JSON.stringify(due),
     new Date().toISOString(),
   );
 }
 
-/** The last lists the server gave, or `undefined` if there are none or they can no longer be read. */
-export async function readChecksDue(): Promise<ChecksDueResponse | undefined> {
+/** The last answer for the vehicle asked about, or `undefined` if there is none or it can no longer be read. */
+export async function readChecksDue(vehicleId?: string): Promise<ChecksDueResponse | undefined> {
   const rows = await getDb().getAllAsync<{ readonly json: string }>(
-    'select json from check_due_cache where id = 1',
+    'select json from check_due_by_vehicle where asked = ?',
+    askedKey(vehicleId),
   );
   const row = rows[0];
   if (row === undefined) return undefined;
