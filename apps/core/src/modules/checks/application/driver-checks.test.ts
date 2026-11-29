@@ -44,7 +44,11 @@ const template = (over: Partial<CheckTemplate> = {}): CheckTemplate => ({
 });
 const fine: Answer[] = [{ itemId: 'tyres', value: 'ok' }];
 
-async function setup(onJob: typeof lorry | null = lorry) {
+/** The company's vehicles that the driver can see: by default just the lorry. */
+async function setup(
+  onJob: typeof lorry | null = lorry,
+  own: { id: typeof lorry; name: string }[] = [{ id: lorry, name: 'Big Wagon' }],
+) {
   const templates = new InMemoryTemplateRepository();
   const checks = new InMemoryCheckRepository();
   const clock = new FakeClock('2026-10-09T09:00:00.000Z');
@@ -63,6 +67,8 @@ async function setup(onJob: typeof lorry | null = lorry) {
         ),
     },
     driverVehicle: {
+      companyVehicles: (d) =>
+        Promise.resolve(d === pat ? own.map((v) => ({ ...v, companyId: acme })) : []),
       currentVehicle: (d) =>
         Promise.resolve(
           d === pat && onJob !== null ? { id: onJob, companyId: acme, name: 'Big Wagon' } : null,
@@ -89,11 +95,72 @@ describe('checksDue', () => {
     const due = await checksDue(deps, pat);
     expect(due.vehicle).toEqual({ id: lorry, name: 'Big Wagon' });
     expect(due.lists.map((l) => [l.template.name, l.doneToday])).toEqual([['Tractor unit', false]]);
+    expect(due.choices).toEqual([]);
   });
 
-  it('has nothing for a driver with no job or no vehicle', async () => {
-    const { deps } = await setup(null);
-    expect(await checksDue(deps, pat)).toEqual({ vehicle: null, lists: [] });
+  it('has nothing for a driver with no job when the company has no vehicle to check', async () => {
+    const { deps } = await setup(null, []);
+    expect(await checksDue(deps, pat)).toEqual({ vehicle: null, lists: [], choices: [] });
+  });
+
+  describe('a driver with no job (an owner-driver, or a driver at the yard in the morning)', () => {
+    const wagon = { id: lorry, name: 'Big Wagon' };
+    const other = { id: trailer, name: 'Another' };
+
+    it('checks the company’s only vehicle that has a list, with nothing to choose', async () => {
+      const { deps } = await setup(null, [wagon]);
+      const due = await checksDue(deps, pat);
+      expect(due.vehicle).toEqual({ id: lorry, name: 'Big Wagon' });
+      expect(due.lists.map((l) => [l.template.name, l.doneToday])).toEqual([
+        ['Tractor unit', false],
+      ]);
+      expect(due.choices).toEqual([{ id: lorry, name: 'Big Wagon' }]);
+      // Done is the vehicle's daily check, so it shows as done after.
+      await submitCheck(deps, pat, submission());
+      expect((await checksDue(deps, pat)).lists[0]?.doneToday).toBe(true);
+    });
+
+    it('offers each vehicle by name when there are several, and uses the one chosen', async () => {
+      const { deps } = await setup(null, [wagon, other]);
+      const none = await checksDue(deps, pat);
+      expect(none.vehicle).toBeNull();
+      expect(none.lists).toEqual([]);
+      expect(none.choices.map((c) => c.name)).toEqual(['Another', 'Big Wagon']);
+      const chosen = await checksDue(deps, pat, trailer);
+      expect(chosen.vehicle).toEqual({ id: trailer, name: 'Another' });
+      expect(chosen.lists).toHaveLength(1);
+      // A choice that is not one of the company's vehicles is ignored, not trusted.
+      const stranded = await checksDue(deps, pat, stranger);
+      expect(stranded.vehicle).toBeNull();
+    });
+
+    it('does not offer a vehicle the firm has no list for, so a firm that uses no lists shows nothing', async () => {
+      const { deps, templates } = await setup(null, [wagon, other]);
+      await templates.save(
+        template({ appliesTo: 'selected', vehicleIds: [trailer], name: 'Trailer' }),
+      );
+      const due = await checksDue(deps, pat);
+      expect(due.choices).toEqual([{ id: trailer, name: 'Another' }]);
+      expect(due.vehicle).toEqual({ id: trailer, name: 'Another' });
+
+      const { deps: bare, templates: none } = await setup(null, [wagon, other]);
+      await none.save(template({ archivedAt: new Date('2026-10-02T09:00:00.000Z') }));
+      expect(await checksDue(bare, pat)).toEqual({ vehicle: null, lists: [], choices: [] });
+    });
+
+    it('lets a job decide the vehicle, over any choice', async () => {
+      const { deps } = await setup(lorry, [wagon, other]);
+      const due = await checksDue(deps, pat, trailer);
+      expect(due.vehicle).toEqual({ id: lorry, name: 'Big Wagon' });
+      expect(due.choices).toEqual([]);
+    });
+
+    it('files a check on the vehicle chosen', async () => {
+      const { deps, checks } = await setup(null, [wagon, other]);
+      const result = await submitCheck(deps, pat, submission({ vehicleId: trailer }));
+      expect(result.ok && result.value.vehicleId).toBe(trailer);
+      expect(await checks.doneOnDay(tId, trailer, '2026-10-09')).toBe(true);
+    });
   });
 
   it('leaves out lists meant for other vehicles, and archived ones', async () => {

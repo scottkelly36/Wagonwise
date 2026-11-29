@@ -41,6 +41,10 @@ function getDb(): SQLite.SQLiteDatabase {
         id integer primary key not null,
         json text not null,
         saved_at text not null
+      );
+      create table if not exists check_vehicle_choice (
+        id integer primary key not null,
+        vehicle_id text not null
       );`,
     );
   }
@@ -146,4 +150,24 @@ export async function readChecksDue(): Promise<ChecksDueResponse | undefined> {
   if (row === undefined) return undefined;
   const parsed = checksDueResponseSchema.safeParse(JSON.parse(row.json));
   return parsed.success ? parsed.data : undefined;
+}
+
+/** The vehicle a driver with no job last chose to check, or `undefined`. Kept on the phone so the choice is made once. */
+export async function readChosenCheckVehicle(): Promise<string | undefined> {
+  const rows = await getDb().getAllAsync<{ readonly vehicle_id: string }>(
+    'select vehicle_id from check_vehicle_choice where id = 1',
+  );
+  return rows[0]?.vehicle_id;
+}
+
+/** Remembers the vehicle to check, or forgets it (`undefined`) so the driver is asked again. */
+export async function saveChosenCheckVehicle(vehicleId: string | undefined): Promise<void> {
+  if (vehicleId === undefined) {
+    await getDb().runAsync('delete from check_vehicle_choice where id = 1');
+    return;
+  }
+  await getDb().runAsync(
+    'insert or replace into check_vehicle_choice (id, vehicle_id) values (1, ?)',
+    vehicleId,
+  );
 }

@@ -1,6 +1,7 @@
 import {
   attachCheckPhotoRequestSchema,
   checkPhotoParamsSchema,
+  checksDueQuerySchema,
   submitCheckRequestSchema,
 } from '@wagonwise/contracts/checks';
 import type { FastifyInstance } from 'fastify';
@@ -20,7 +21,16 @@ export function registerChecksRoutes(app: FastifyInstance, deps: ChecksRouteDeps
   app.get('/checks/mine', async (request, reply) => {
     const token = await authenticateOrReject(request, reply, deps.accessTokenVerifier);
     if (token === undefined) return reply;
-    const core = await deps.coreClient.request('GET', '/checks/mine', request.id, {
+    const query = checksDueQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.status(400).send({ error: 'invalid_request', requestId: request.id });
+    }
+    // The vehicle to check when the driver has no job; core ignores it while they have one.
+    const path =
+      query.data.vehicleId === undefined
+        ? '/checks/mine'
+        : `/checks/mine?vehicleId=${encodeURIComponent(query.data.vehicleId)}`;
+    const core = await deps.coreClient.request('GET', path, request.id, {
       authorization: `Bearer ${token}`,
     });
     return reply.status(core.status).send(core.body);

@@ -15,9 +15,19 @@ function bearer(accessToken: string): string {
   return `Bearer ${accessToken}`;
 }
 
-/** The check lists for the vehicle on the driver's current job, and which are done today. */
-export async function getChecksDue(accessToken: string): Promise<ChecksDueResponse> {
-  const { status, json } = await requestJson('GET', '/checks/mine', {
+/**
+ * The check lists for the vehicle on the driver's current job, and which are done today. With no job, `vehicleId` is the vehicle
+ * the driver chose to check (ignored while a job decides it), and the answer says which vehicles they could choose.
+ */
+export async function getChecksDue(
+  accessToken: string,
+  vehicleId?: string,
+): Promise<ChecksDueResponse> {
+  const path =
+    vehicleId === undefined
+      ? '/checks/mine'
+      : `/checks/mine?vehicleId=${encodeURIComponent(vehicleId)}`;
+  const { status, json } = await requestJson('GET', path, {
     authorization: bearer(accessToken),
   });
   throwUnlessSuccess(status, json, [200]);

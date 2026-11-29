@@ -146,6 +146,8 @@ the legal record", it says what is not checked (rest, working time, other rule s
 It is built from the rules and tried on written cases, not yet against a reference analysis of a real card. For the DPIA (automated
 evaluation of a driver's hours), the solicitor, and the driver notice in the app (still to be decided by the owner).
 
+**A driver can read their firm's vehicle list (2026-11-29, migration 0114):** so a driver with no job can pick the vehicle for their daily walk-round check, a driver who is an active member of a company can now read that company's vehicles (name, registration, size, weight, top speed and the Euro VI flag), not only the one on their own job. It is the company's own fleet shown to its own drivers, nothing about a person, and nothing of a company they were only invited to or have left. No new data is collected or kept; the notice needs no new row. Row-level security, not the app, enforces it (`member_driver_read` on `fleet.vehicles`, proved against real Postgres).
+
 **GB domestic rules for a driver (2026-11-29, migration 0113):** a manager can set, for each driver, which rules their card is checked against: the assimilated EU
 rules (the default), the GB domestic rules for goods vehicles, or the domestic rules without the duty limit. The setting (`tachograph.driver_rules`: company, driver, the
 choice, who set it and when) is a small new record about a named driver and sits with the firm's other tachograph settings under the same row-level security. The domestic

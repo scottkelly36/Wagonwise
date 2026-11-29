@@ -163,6 +163,21 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
         },
       },
       driverVehicle: {
+        companyVehicles: async (driverId) => {
+          const identifier = await driverIdentities.getIdentifier(driverId);
+          if (identifier === null) return [];
+          const companies = await fleet.activeCompaniesOfDriver(driverId, identifier);
+          const lists = await Promise.all(
+            companies.map(async (c) =>
+              (await fleet.listCompanyVehicles(c.id)).map((v) => ({
+                id: makeId<'FleetVehicleId'>(v.id),
+                companyId: makeId<'CompanyId'>(c.id),
+                name: v.name,
+              })),
+            ),
+          );
+          return lists.flat();
+        },
         currentVehicle: async (driverId) => {
           const vehicleId = await jobs.activeVehicleFor(driverId);
           if (vehicleId === null) return null;
@@ -240,7 +255,7 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
     expect(assigned.statusCode).toBe(200);
   });
 
-  it('shows Pat the lists for the lorry on their job, not done yet; a driver with no job has none', async () => {
+  it('shows Pat the lists for the lorry on their job, not done yet; a driver with no job is offered the firm’s vehicles', async () => {
     const mine = await app.inject({ method: 'GET', url: '/checks/mine', ...asDriver(PAT) });
     expect(mine.statusCode).toBe(200);
     const body = mine.json<{
@@ -253,7 +268,15 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
     ]);
 
     const none = await app.inject({ method: 'GET', url: '/checks/mine', ...asDriver(SAM) });
-    expect(none.json()).toEqual({ vehicle: null, lists: [] });
+    // Sam has no job, so there is nothing to take for granted: both of the firm's vehicles are offered, by name (migration 0114).
+    expect(none.json()).toEqual({
+      vehicle: null,
+      lists: [],
+      choices: [
+        { id: LORRY, name: 'Big Wagon' },
+        { id: LORRY2, name: 'Little Wagon' },
+      ],
+    });
   });
 
   it('files Pat’s check with a defect, then a photo for it, and a retry changes nothing', async () => {
@@ -302,7 +325,14 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
 
   it('keeps another company’s driver out: no lists, no filing, no photos on Pat’s check', async () => {
     const mine = await app.inject({ method: 'GET', url: '/checks/mine', ...asDriver(OUTSIDER) });
-    expect(mine.json()).toEqual({ vehicle: null, lists: [] });
+    expect(mine.json()).toEqual({ vehicle: null, lists: [], choices: [] });
+    // Asking for ACME's vehicle by id gets nothing either: they cannot see it.
+    const asked = await app.inject({
+      method: 'GET',
+      url: `/checks/mine?vehicleId=${LORRY}`,
+      ...asDriver(OUTSIDER),
+    });
+    expect(asked.json()).toEqual({ vehicle: null, lists: [], choices: [] });
 
     const filed = await submit(
       OUTSIDER,
@@ -319,6 +349,40 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
       ...asDriver(OUTSIDER),
     });
     expect(photo.statusCode).toBe(404);
+  });
+
+  it('lets a driver with no job pick a vehicle of the firm, see its lists, and file a check on it', async () => {
+    const chosen = await app.inject({
+      method: 'GET',
+      url: `/checks/mine?vehicleId=${LORRY}`,
+      ...asDriver(SAM),
+    });
+    expect(chosen.json()).toMatchObject({
+      vehicle: { id: LORRY, name: 'Big Wagon' },
+      // Pat did this list on the lorry this morning, and it is the vehicle's check, not Pat's.
+      lists: [{ template: { name: 'Tractor unit' }, doneToday: true }],
+    });
+    // A vehicle id that is nobody's, or malformed, is ignored or refused rather than trusted.
+    const nobody = await app.inject({
+      method: 'GET',
+      url: '/checks/mine?vehicleId=eeeeeeee-0000-4000-8000-0000000000ff',
+      ...asDriver(SAM),
+    });
+    expect(nobody.json()).toMatchObject({ vehicle: null, lists: [] });
+    expect(
+      (await app.inject({ method: 'GET', url: '/checks/mine?vehicleId=', ...asDriver(SAM) }))
+        .statusCode,
+    ).toBe(400);
+
+    // Filing looks the vehicle up under the driver's own scope, which only works because the firm's vehicles are readable to them.
+    const filed = await submit(
+      SAM,
+      [{ itemId: 'tyres', value: 'ok' }],
+      'cccccccc-0000-4000-8000-000000000009',
+      LORRY,
+    );
+    expect(filed.statusCode).toBe(201);
+    expect(filed.json()).toMatchObject({ result: 'clear' });
   });
 
   it('refuses a colleague filing against Pat’s check id, and answers that do not fit the questions', async () => {
@@ -345,8 +409,13 @@ describe('walk-round checks end to end (real RLS, real scopes)', () => {
       });
       expect(response.statusCode).toBe(200);
       const { checks } = response.json<{ checks: Record<string, unknown>[] }>();
-      expect(checks).toHaveLength(1);
-      expect(checks[0]).toMatchObject({
+      // Pat's, and Sam's on the lorry with no job (filed above).
+      expect(checks).toHaveLength(2);
+      expect(checks.find((c) => c.driverLabel === 'sam@example.com')).toMatchObject({
+        vehicleName: 'Big Wagon',
+        result: 'clear',
+      });
+      expect(checks.find((c) => c.id === CHECK)).toMatchObject({
         id: CHECK,
         templateName: 'Tractor unit',
         vehicleName: 'Big Wagon',

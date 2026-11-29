@@ -162,9 +162,18 @@ export const submittedCheckSchema = z.object({
 });
 export type SubmittedCheckDto = z.infer<typeof submittedCheckSchema>;
 
-/** `GET /checks/mine`: the check lists for the vehicle on the driver's current job, and which are done today. */
+/** `GET /checks/mine?vehicleId=`: the vehicle to check when the driver has no job (their last choice; ignored while they have one). */
+export const checksDueQuerySchema = z.object({ vehicleId: z.string().min(1).optional() });
+export type ChecksDueQuery = z.infer<typeof checksDueQuerySchema>;
+
+/**
+ * `GET /checks/mine`: the check lists for the vehicle on the driver's current job, and which are done today. A driver with no job is
+ * given the vehicle they chose, or the only one the firm has lists for, and `choices` lists the vehicles they could choose from
+ * (empty while a job decides the vehicle).
+ */
 export const checksDueResponseSchema = z.object({
   vehicle: z.object({ id: z.string(), name: z.string() }).nullable(),
+  choices: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   lists: z.array(
     z.object({
       template: checkTemplateSchema,

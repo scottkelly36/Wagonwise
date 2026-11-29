@@ -5,9 +5,11 @@ import {
   listQueuedCheckSummaries,
   listQueuedChecks,
   readChecksDue,
+  readChosenCheckVehicle,
   removeQueuedCheck,
   removeQueuedCheckPhoto,
   saveChecksDue,
+  saveChosenCheckVehicle,
 } from './check-queue';
 
 // "mock"-prefixed so babel-plugin-jest-hoist lets the hoisted jest.mock() factory close over them.
@@ -19,6 +21,7 @@ const mockPhotos: {
   data_base64: string;
 }[] = [];
 let mockCache: { json: string } | undefined;
+let mockChoice: { vehicle_id: string } | undefined;
 
 // A minimal in-memory stand-in for the expo-sqlite calls this module uses, dispatching on the SQL text, like
 // proof-of-delivery-queue.test.ts: it covers this module's own SQL and parsing, not a real native database.
@@ -41,6 +44,10 @@ jest.mock('expo-sqlite', () => ({
         const i = mockChecks.findIndex((r) => r.check_id === check_id);
         if (i >= 0) mockChecks.splice(i, 1);
         mockChecks.push({ check_id, request_json, created_at });
+      } else if (sql.startsWith('insert or replace into check_vehicle_choice')) {
+        mockChoice = { vehicle_id: p[0] as string };
+      } else if (sql.startsWith('delete from check_vehicle_choice')) {
+        mockChoice = undefined;
       } else if (sql.startsWith('insert or replace into check_due_cache')) {
         mockCache = { json: p[0] as string };
       } else if (sql.startsWith('delete from check_photo_queue where check_id = ? and item_id')) {
@@ -58,6 +65,7 @@ jest.mock('expo-sqlite', () => ({
     }),
     getAllAsync: jest.fn(async (sql: string) => {
       if (sql.includes('from check_due_cache')) return mockCache ? [mockCache] : [];
+      if (sql.includes('from check_vehicle_choice')) return mockChoice ? [mockChoice] : [];
       if (sql.includes('from check_photo_queue')) return [...mockPhotos];
       return [...mockChecks].sort((a, b) => a.created_at.localeCompare(b.created_at));
     }),
@@ -122,11 +130,22 @@ describe('the offline check queue', () => {
 
   it('remembers the last lists the server gave, so a check can start offline', async () => {
     expect(await readChecksDue()).toBeUndefined();
-    await saveChecksDue({ vehicle: { id: 'lorry-1', name: 'Big Wagon' }, lists: [] });
+    await saveChecksDue({ vehicle: { id: 'lorry-1', name: 'Big Wagon' }, choices: [], lists: [] });
     expect(await readChecksDue()).toEqual({
       vehicle: { id: 'lorry-1', name: 'Big Wagon' },
+      choices: [],
       lists: [],
     });
+  });
+
+  it('remembers the vehicle a driver with no job chose to check, and forgets it when asked', async () => {
+    expect(await readChosenCheckVehicle()).toBeUndefined();
+    await saveChosenCheckVehicle('lorry-2');
+    expect(await readChosenCheckVehicle()).toBe('lorry-2');
+    await saveChosenCheckVehicle('lorry-1');
+    expect(await readChosenCheckVehicle()).toBe('lorry-1');
+    await saveChosenCheckVehicle(undefined);
+    expect(await readChosenCheckVehicle()).toBeUndefined();
   });
 
   it('treats cached lists it can no longer read as none', async () => {
