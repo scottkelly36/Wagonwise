@@ -58,6 +58,8 @@ an email. A signed-in driver adds methods to the account they have (`account-lin
 `POST /identity/account/email/request` + `/confirm` (a phone-number account proves an email with a code, and the email replaces the
 phone number as its identifier; the account keeps its id, so its data and company links stay). **`GET /identity/sign-in-options`** (2026-11-04, core and the driver BFF, no sign-in needed) answers `{ passwordSignIn, inviteRequired, google, apple }` from the switches above (a provider counts only when password sign-in is on and it has a client id), so the app shows only what will work. **The app now uses it** for the password screens (below); Google and Apple are not in the app yet (they need native modules and the owner's Google and Apple set-up).
 
+**Review account (2026-11-29).** `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` (both or neither; off by default) give one existing password account a known sign-in code, for an app store reviewer who cannot read an inbox. Only in `passwordSignIn`, after the right password; nothing is emailed; every other rule (lock-out, ten minutes, single use, five guesses) and every other route stays as it is. Use and removal: `docs/play-store-listing.md`.
+
 ## Routing (vehicle profiles)
 
 `routing`'s first slice (M2.2) — CRUD for `VehicleProfile`, the height/width/length/weight a

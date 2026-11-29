@@ -160,6 +160,37 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('Review account settings', () => {
+    const both = { REVIEW_ACCOUNT_EMAIL: ' Reviewer@Example.com ', REVIEW_ACCOUNT_CODE: '123456' };
+
+    it('is off when neither is set, on when both are, with the address tidied', () => {
+      expect(loadConfig({}).reviewAccount).toBeUndefined();
+      expect(loadConfig(both).reviewAccount).toEqual({
+        email: 'reviewer@example.com',
+        code: '123456',
+      });
+    });
+
+    it('stops the boot when only one is set, and never prints the code', () => {
+      expect(() => loadConfig({ REVIEW_ACCOUNT_EMAIL: 'reviewer@example.com' })).toThrow(
+        /missing: REVIEW_ACCOUNT_CODE/,
+      );
+      expect(() => loadConfig({ REVIEW_ACCOUNT_CODE: '123456' })).toThrow(
+        /missing: REVIEW_ACCOUNT_EMAIL/,
+      );
+      expect(() => loadConfig({ REVIEW_ACCOUNT_CODE: '123456' })).not.toThrow(/123456/);
+    });
+
+    it('refuses a code that is not six digits, and an address that is not an email', () => {
+      for (const code of ['12345', '1234567', 'abcdef', '12 456']) {
+        expect(() => loadConfig({ ...both, REVIEW_ACCOUNT_CODE: code })).toThrow(ConfigError);
+      }
+      expect(() => loadConfig({ ...both, REVIEW_ACCOUNT_EMAIL: '+447700900123' })).toThrow(
+        ConfigError,
+      );
+    });
+  });
+
   describe('Fuel Finder settings', () => {
     const both = { FUEL_FINDER_ID: 'the-id', FUEL_FINDER_SECRET: 'the-secret' };
 

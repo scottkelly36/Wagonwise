@@ -30,14 +30,16 @@ Reviewers cannot read an inbox or a phone you control, and the emailed code is a
 
 To make the account: install the app, tap Create an account, and sign up with the reviewer address and a password you choose (no invite code). Give the app password and the mailbox password to the reviewers; keep them different.
 
-The alternative is a review account that skips the emailed code (a setting in core that gives one named account a known code, off in normal use). It is more reliable for reviewers but it is a way past sign-in, so it needs the owner's say-so and a security review before it is built. Try the mailbox first.
+**The review account (owner chose this on 2026-11-29; built, off unless set).** Core has two settings, `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` (six digits), both or neither (one alone stops the boot). For that one address only, and only **after the right password**, the sign-in code is the known one and nothing is emailed. It is not a way round the password: a wrong password still stores no code and still locks the account after five; the code still expires after ten minutes, works for one sign-in, and is refused after five wrong guesses; the account has to exist already; and sign-up, password reset and the code-only routes still send a real code to the real inbox (the known code does not work on them). Core logs a warning at every start while it is set. Tests: `identity/application/review-account.test.ts` and `config.test.ts`.
+
+To use it: (1) make the account the ordinary way, in the app, with an address you can read once (a real code is emailed to it at sign-up) and a password you choose; (2) set the two variables on core's host (DigitalOcean) and redeploy; (3) type the address and password into App Store Connect's sign-in fields and the code into the notes (below); (4) when Apple has approved, remove both variables and redeploy, and delete the account (More > Delete account) if you want it gone. Leave it on through any resubmission. Choose the code at random, do not reuse one you use elsewhere, and keep it out of the repo and chat.
 
 Text for Google Play (App access) and for App Store Connect (App Review Information, Notes; put the app email and password in the sign-in fields as well). Fill the brackets:
 
 > WagonWise needs sign-in with an email address and password, plus a six-digit code emailed to that address.
 >
 > 1. Install the app and open it. On the sign-in screen enter **[reviewer email]** and **[app password]**, and tap Sign in.
-> 2. A six-digit code is sent to that address. Open **[webmail address]**, sign in as **[reviewer email]** with the password **[mailbox password]**, read the code, type it into the app and tap Continue.
+> 2. The app asks for a six-digit code. Type **[review code]** and tap Continue. *(With the mailbox option instead: open **[webmail address]**, sign in as **[reviewer email]** with the password **[mailbox password]**, read the code that was emailed, type it into the app and tap Continue.)*
 > 3. A privacy screen ("Before you start") appears: read it and tap "I understand".
 > 4. A short four-screen tour appears: tap Skip (top right), or Next to read it. It shows once per phone and is under More > How it works.
 > 5. Allow location when asked (used only while the app is open). The camera and microphone are asked for only if you use proof photos or voice reports, and notifications are optional.

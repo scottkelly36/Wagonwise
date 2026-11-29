@@ -46,7 +46,7 @@ import {
 } from './new-account-guard.js';
 import type { SendThrottle } from './ports/send-throttle.js';
 import { sha256Hex } from './hash.js';
-import { issueOtp } from './issue-otp.js';
+import { issueOtp, OTP_TTL_MS } from './issue-otp.js';
 import { issueSession, type IssuedSession } from './issue-session.js';
 import type { CredentialRepository } from './ports/credential-repository.js';
 import type { DriverRepository } from './ports/driver-repository.js';
@@ -85,6 +85,18 @@ export interface PasswordAccountDeps extends NewAccountLimits {
   readonly inviteRequired: boolean;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /**
+   * One account whose sign-in code is a known one (`REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE`), for an app store reviewer who cannot
+   * read an inbox. Unset in normal use. See `passwordSignIn` for exactly what it changes, and what it does not.
+   */
+  readonly reviewAccount?: ReviewAccount | undefined;
+}
+
+export interface ReviewAccount {
+  /** The account's address, tidied the way `emailIdentifier` does (trimmed, lower case). */
+  readonly email: string;
+  /** Six digits. */
+  readonly code: string;
 }
 
 export type OtpCheckError =
@@ -241,7 +253,33 @@ export async function passwordSignIn(
   if (credential.failedAttempts > 0) {
     await deps.credentialRepo.save(afterRightPassword(credential, now));
   }
+  if (deps.reviewAccount !== undefined && driver.identifier === deps.reviewAccount.email) {
+    return issueReviewCode(deps, driver.identifier, deps.reviewAccount.code);
+  }
   return issueOtp(deps, driver.identifier);
+}
+
+/**
+ * The review account's second step: the known code is stored as the code for this sign-in and nothing is sent. Only here, after the
+ * password was right, and only for the one address that was set. Everything else stays as it is: the code still expires after ten minutes,
+ * is used up by one sign-in, and counts wrong guesses (five and it is refused); a wrong password still locks the account; the account has
+ * to exist already (sign-up, reset and the code-only routes still send a real code to the real inbox); and the code-only route is still
+ * refused for an account with a password. So the code alone is no way in: someone also needs the password.
+ */
+async function issueReviewCode(
+  deps: PasswordAccountDeps,
+  identifier: string,
+  code: string,
+): Promise<Result<void, never>> {
+  const now = deps.clock.now();
+  await deps.otpRepo.save(identifier, {
+    id: deps.ids.newId(),
+    codeHash: sha256Hex(code),
+    expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+    consumedAt: null,
+    attempts: 0,
+  });
+  return ok(undefined);
 }
 
 export type VerifyPasswordSignInError = InvalidIdentifier | InvalidCredentials | OtpCheckError;

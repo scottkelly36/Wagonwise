@@ -107,6 +107,14 @@ const envSchema = z.object({
   APPLE_CLIENT_IDS: z.string().optional(),
   // Registers the password and emailed-code sign-in routes (docs/driver-sign-in-plan.md). Off until the app can use them.
   DRIVER_PASSWORD_SIGN_IN: z.enum(['true', 'false']).default('false'),
+  // Optional pair, for an app store review only: one account (already made, with a password) whose emailed sign-in code is this known one,
+  // so a reviewer who cannot read an inbox can sign in. Both set turns it on, neither leaves it off (the normal state), one is a mistake and
+  // stops the boot. It still needs the account's password. Remove both once the review is over. Server-side only; never put them in the repo.
+  REVIEW_ACCOUNT_EMAIL: z.string().trim().toLowerCase().email().optional(),
+  REVIEW_ACCOUNT_CODE: z
+    .string()
+    .regex(/^\d{6}$/, { message: 'must be exactly six digits' })
+    .optional(),
   // Market research contact: the switch in the portal that lets WagonWise ask a person for feedback. Off until the solicitor has seen the wording.
   RESEARCH_CONTACT_ENABLED: z.enum(['true', 'false']).default('false'),
   // Where to email the owner when Resend reports a sign-in email that did not get through. Unset: the problem is only logged.
@@ -236,6 +244,8 @@ export interface Config {
   readonly otpSmsDailyLimit: number;
   /** True registers the password sign-in routes. */
   readonly driverPasswordSignIn: boolean;
+  /** An app store review account whose sign-in code is a known one: undefined unless both settings are set (normal use). */
+  readonly reviewAccount: { readonly email: string; readonly code: string } | undefined;
   /** True shows the market research contact switch in the portal and takes answers. */
   readonly researchContactEnabled: boolean;
   readonly googleOauthClientIds: readonly string[];
@@ -324,6 +334,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       }`,
     ]);
   }
+  if ((values.REVIEW_ACCOUNT_EMAIL === undefined) !== (values.REVIEW_ACCOUNT_CODE === undefined)) {
+    throw new ConfigError([
+      `The review account needs REVIEW_ACCOUNT_EMAIL and REVIEW_ACCOUNT_CODE together; missing: ${
+        values.REVIEW_ACCOUNT_EMAIL === undefined ? 'REVIEW_ACCOUNT_EMAIL' : 'REVIEW_ACCOUNT_CODE'
+      }`,
+    ]);
+  }
   if ((values.STRIPE_SECRET_KEY === undefined) !== (values.STRIPE_WEBHOOK_SECRET === undefined)) {
     throw new ConfigError([
       `Stripe needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET together; missing: ${
@@ -351,6 +368,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     newDriverDailyLimit: values.NEW_DRIVER_DAILY_LIMIT,
     otpSmsDailyLimit: values.OTP_SMS_DAILY_LIMIT,
     driverPasswordSignIn: values.DRIVER_PASSWORD_SIGN_IN === 'true',
+    reviewAccount:
+      values.REVIEW_ACCOUNT_EMAIL === undefined || values.REVIEW_ACCOUNT_CODE === undefined
+        ? undefined
+        : { email: values.REVIEW_ACCOUNT_EMAIL, code: values.REVIEW_ACCOUNT_CODE },
     researchContactEnabled: values.RESEARCH_CONTACT_ENABLED === 'true',
     googleOauthClientIds: commaList(values.GOOGLE_OAUTH_CLIENT_IDS),
     appleClientIds: commaList(values.APPLE_CLIENT_IDS),

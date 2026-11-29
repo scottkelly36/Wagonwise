@@ -21,7 +21,7 @@ import type { SocialSignInDeps } from './application/social-sign-in.js';
 import type { AccountLinkDeps } from './application/account-links.js';
 import { PostgresCredentialRepository } from './infrastructure/postgres-credential-repository.js';
 import { ScryptPasswordHasher } from './infrastructure/scrypt-password-hasher.js';
-import type { PasswordAccountDeps } from './application/password-accounts.js';
+import type { PasswordAccountDeps, ReviewAccount } from './application/password-accounts.js';
 import { CryptoInviteCodeGenerator } from './infrastructure/crypto-invite-code-generator.js';
 import { CryptoOtpCodeGenerator } from './infrastructure/crypto-otp-code-generator.js';
 import { CryptoRefreshTokenGenerator } from './infrastructure/crypto-refresh-token-generator.js';
@@ -100,6 +100,8 @@ export interface IdentityModuleDeps {
   readonly onLimitReached?: ((what: 'new_accounts' | 'texts') => void) | undefined;
   /** Registers the email-and-password sign-in routes (`DRIVER_PASSWORD_SIGN_IN`). */
   readonly passwordSignIn: boolean;
+  /** One account whose password sign-in code is a known one, for an app store reviewer (`REVIEW_ACCOUNT_EMAIL` and `_CODE`). Normally unset. */
+  readonly reviewAccount?: ReviewAccount | undefined;
   /** Our client ids at Google and at Apple (`GOOGLE_OAUTH_CLIENT_IDS`, `APPLE_CLIENT_IDS`). A provider with none answers `ProviderNotConfigured`. */
   readonly googleClientIds: readonly string[];
   readonly appleClientIds: readonly string[];
@@ -204,6 +206,7 @@ export function createIdentityModule(deps: IdentityModuleDeps): IdentityModule {
     clock: deps.clock,
     ids: deps.ids,
     sendThrottle,
+    reviewAccount: deps.reviewAccount,
     ...newAccountLimits,
   };
 
