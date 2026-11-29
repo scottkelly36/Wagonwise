@@ -10,7 +10,7 @@ its own `docs/history/<milestone>.md` from the start, with a one-line summary an
 item closes, delete it from this file; the history file keeps the record. Dated entries go to `history/log.md`, not here.
 Use bullets, not tables: a formatted table pads every cell with spaces, which costs tokens.
 
-## Status (2026-11-11)
+## Status (2026-11-11; the newest work is in the sections below, from 2026-11-25)
 
 - **Live.** The driver app (free, no ads) has been on the App Store and Google Play since **8 November 2026**. The fleet portal is
   £15 per vehicle per month; launch offer £10 per vehicle, fixed for three years, first firms three months free (`sales-playbook.md`).
@@ -34,6 +34,22 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 - **Self-serve, built 2026-11-25:** the vehicle limit lifts with a card on file; a firm starts its own trial from an emailed link; last month is drafted on the 2nd; "Issue and collect all" issues and charges. Billed from the first full month after a trial.
 - **Open:** declined-card and Direct Debit runs; terms and privacy pages; real billing details (invoices cannot be issued while they hold brackets).
 
+## Tachograph, daily checks and the 1.3.1 build (2026-11-29)
+
+- **Merged to main, 2026-11-26 to 29 (PRs up to 463; detail in `history/log.md`):** tachograph files (app upload, portal tracker, a page for each driver, days as bars across 24 hours),
+  possible infringements in red, rest checks, and **GB domestic rules chosen per driver** (migration 0113; `tachograph-download-scope.md`); a **daily walk-round check without a job** (a vehicle
+  given to each driver, a cover vehicle with a last day, a firm's only vehicle, and a firm setting "drivers may check any vehicle"; migration 0114; `modules.md`); the pretend-card screen and the
+  word "test" removed from the app; and a **review account** (below).
+- **Waiting on the 1.3.1 store build** (`app.config.ts` says 1.3.1; the newest store builds are 1.3.0): the app half of the daily check, the tachograph upload and the card-screen removal reach drivers
+  only with it. Core, the servers and the portal were live on merge (deploys not individually checked). **Before the build:** correct the send notice in `src/lib/tachograph-send.ts` to say WagonWise does not
+  open the file, and bump `TACHOGRAPH_WORDING_VERSION`.
+- **Review account (PR 463):** `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` on core give one existing password account a known sign-in code for the App Store reviewer. Off until both are set;
+  steps and removal in `play-store-listing.md`. **Remove both variables and redeploy once Apple approves.** The boot warning is the only reminder.
+- **Held:** branch `tachograph-usb-reader` (card reader trial) needs main merged in after 1.3.1 (conflicts on `read-card.tsx`, `more.tsx`, `log.md`: keep the reader's screen).
+- **Needs a person, not code:** a trained person or solicitor to check the domestic and EU rules (written from GOV.UK and the 1986 Order, never compared with a real card analysis); a DPIA.
+- **Known limits:** no bulk vehicle assignment; "any vehicle" mode ignores the assigned vehicle; a driver cannot type a registration for a replacement; per-vehicle domestic rules need the card's vehicles-used
+  records; an unjudged-gap count for the EU rest checks.
+
 ## Next up (in order)
 
 1. **Ireland, this weekend if the gate passes** (owner, 2026-11-11; `ireland-scope.md`). One routing build covers Northern Ireland and the Republic, but the Republic must not go live until speed limits show in km/h (today an 80 km/h limit would show as 50) and the Dublin lorry rules are tested. If either fails, switch on Northern Ireland only. The tile build and swap need the owner's DigitalOcean access.
@@ -56,11 +72,11 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 8. **FORS-style records** (`fors-scope.md`, idea only): documents with expiry dates and an infringement log first. Never claim a firm is compliant.
 9. **Driver sign-in without invite codes** (`driver-sign-in-plan.md`): server, driver BFF and password screens are built behind switches;
    Google and Apple sign-in need a store build and the owner's set-up. Nothing is switched on.
-10. **Native build 1.3.0, prepared 2026-11-20** (`history/log.md`): Firebase for Android push, R8, and the in-app store rating prompt. Waits on the owner's Firebase set-up; then Android by the `release` label and iPhone by hand. Not in it: the other two Play warnings, Google and Apple sign-in, Android Auto.
-11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); driver hours from a tachograph wait on the pilot's lorries. Tachograph files (app upload, portal tracker) built 2026-11-26, app side needs 1.3.1 (`tachograph-download-scope.md`). Ideas: `ideas.md`, `phase-5-ideas.md`.
+10. **Native builds:** 1.3.0 (Firebase push, R8, rating prompt) is the newest on the stores; **1.3.1 is next** (section above). Not in either: the other two Play warnings, Google and Apple sign-in, Android Auto.
+11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); tachograph files, activity, limits and domestic rules are built (section above; `tachograph-download-scope.md`), the app side needs 1.3.1. Ideas: `ideas.md`, `phase-5-ideas.md`.
 
 **How the driver app ships:** JavaScript-only changes go out over the air to the installed version (`runtimeVersion` follows
-`version`, currently **1.2.1**: `eas update` is published for that version only, so a phone on an older build ignores it). A native
+`version`, **1.3.1** in `app.config.ts` while the newest store builds are 1.3.0: `eas update` is published for that version only, so a phone on an older build ignores it). A native
 change (new package, plugin or permission) needs `version` bumped and a Play build. Both run from `driver-app-release.yml`: the
 `release` label on a PR (the owner says when; adding it after the merge releases main as it is), or Run workflow with mode `update` or
 `build`. Merging alone publishes nothing. **Core, the servers and the portal go live before the app.**
