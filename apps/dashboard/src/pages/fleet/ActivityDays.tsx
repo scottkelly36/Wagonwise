@@ -1,23 +1,27 @@
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   type TachographActivityDay,
   type TachographActivityState,
   type TachographDaySegment,
+  type TachographRuleSet,
 } from '@wagonwise/contracts/tachograph';
 import * as tachographApi from '../../api/tachograph';
 import { Badge } from '../../components/Badge';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { useNotify } from '../../components/feedback-context';
 import { Loading } from '../../components/Loading';
 import { dayText } from '../../lib/tachograph';
 import {
   canStep,
   cardNumbersIn,
+  checkedNote,
   dayTotals,
   daysNewestFirst,
   durationText,
   findingText,
   hasExcess,
+  RULE_SETS,
   segmentText,
   stepWindow,
   STATE_NAMES,
@@ -161,6 +165,8 @@ export function ActivityDays({
   covered: { from: string; to: string };
 }) {
   const withAccessToken = useStaffAuthStore((s) => s.withAccessToken);
+  const queryClient = useQueryClient();
+  const notify = useNotify();
   const [end, setEnd] = useState<string | undefined>(undefined);
   const to = end !== undefined && end <= covered.to ? end : covered.to;
   const { from } = windowEndingOn(to);
@@ -174,6 +180,20 @@ export function ActivityDays({
     placeholderData: keepPreviousData,
   });
 
+  const changeRules = useMutation({
+    mutationFn: (ruleSet: TachographRuleSet) =>
+      withAccessToken((token) =>
+        tachographApi.setTachographDriverRules(token, companyId, driverId, ruleSet),
+      ),
+    onSuccess: async () => {
+      // The findings and the bars marked past a limit are all worked out against the rules, so every window is read again.
+      await queryClient.invalidateQueries({
+        queryKey: ['tachograph-activity', companyId, driverId],
+      });
+      notify('Saved');
+    },
+  });
+  const ruleSet = activity.data?.ruleSet ?? 'assimilated';
   const days = activity.data?.days ?? [];
   const byDate = new Map(days.map((d) => [d.date, d]));
   const cards = cardNumbersIn(days);
@@ -189,6 +209,27 @@ export function ActivityDays({
         clocks are an hour ahead). From the card files, not the legal record.
       </p>
       <Legend />
+      <div className="mb-12">
+        <label>
+          Rules to check against{' '}
+          <select
+            value={ruleSet}
+            disabled={activity.isPending || changeRules.isPending}
+            onChange={(e) => changeRules.mutate(e.target.value as TachographRuleSet)}
+          >
+            {RULE_SETS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-muted mt-8 mb-0" data-testid="activity-rules-hint">
+          {RULE_SETS.find((r) => r.value === ruleSet)?.hint} The rules a driver is checked against
+          depend on the vehicle and the journey, which the card file does not give, so this is your
+          choice for this driver. It only changes which checks are run when the days are opened.
+        </p>
+      </div>
       <div className="flex gap-8 mb-12">
         <button
           type="button"
@@ -250,7 +291,11 @@ export function ActivityDays({
               {weeks.map((w) => (
                 <li
                   key={w.weekStart}
-                  className={w.drivingMinutes > WEEKLY_LIMIT_MINUTES ? 'text-danger' : ''}
+                  className={
+                    ruleSet === 'assimilated' && w.drivingMinutes > WEEKLY_LIMIT_MINUTES
+                      ? 'text-danger'
+                      : ''
+                  }
                 >
                   {weekText(w)}
                 </li>
@@ -259,24 +304,8 @@ export function ActivityDays({
           )}
           <details className="mt-8">
             <summary>What was checked, and what was not</summary>
-            <p className="text-muted mt-8">
-              Checked: driving with no break (4h 30, then 45 minutes, or 15 and then 30), daily
-              driving (9 hours, 10 twice a week), and 56 hours a week and 90 hours in two weeks; a
-              daily rest of 9 hours (or 3 hours then 9) in each 24 hours after the last one; no more
-              than three daily rests under 11 hours between weekly rests; and a weekly rest of 24
-              hours or more starting within six days of the last. These are the assimilated EU rules
-              GOV.UK gives for most goods vehicles over 3.5 tonnes. Not checked: whether a weekly
-              rest was long enough (45 hours, or 24 made up later), working time, vehicles on GB
-              domestic rules, exemptions, and anything the files do not hold. A rest broken by up to
-              two stretches of an hour in all (as a ferry or train allows) is counted as one, since
-              the card does not say when one was. Driving is never counted from time that is not
-              known, and a week with days missing only shows the driving the files hold. A rest is
-              only reported missing where the files hold all of the 24 hours or six days, and time
-              that is not known, or days with no record, may have been the rest, so they count
-              towards it. Time with two drivers is left out of the daily rest check. A fixed week
-              runs Monday to Sunday, UTC. This is from the card files, not the legal record: it is a
-              pointer for someone trained to read a tachograph, not a finding that a rule was
-              broken, and nothing here says a driver kept to the rules.
+            <p className="text-muted mt-8" data-testid="activity-checked-note">
+              {checkedNote(ruleSet)}
             </p>
           </details>
         </div>

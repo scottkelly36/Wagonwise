@@ -22,6 +22,7 @@ import { pruneExpired, type TachographDeps } from './application/tachograph.js';
 import type { UntypedDb } from './infrastructure/db.js';
 import { PostgresReminderLog } from './infrastructure/postgres-reminder-log.js';
 import {
+  PostgresDriverRulesRepository,
   PostgresFileRepository,
   PostgresSettingsRepository,
 } from './infrastructure/postgres-tachograph-repositories.js';
@@ -89,10 +90,12 @@ export interface TachographModule {
 export function createTachographModule(deps: TachographModuleDeps): TachographModule {
   const settings = new PostgresSettingsRepository(deps.db);
   const files = new PostgresFileRepository(deps.db);
+  const rules = new PostgresDriverRulesRepository(deps.db);
   const log = new PostgresReminderLog(deps.db);
   const tachograph: TachographDeps = {
     settings,
     files,
+    rules,
     companies: deps.driverCompanies,
     roster: deps.roster,
     accounts: deps.companyAccounts,

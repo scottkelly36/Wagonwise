@@ -1,4 +1,5 @@
 import {
+  DEFAULT_RULE_SET,
   DEFAULT_SETTINGS,
   type CompanyId,
   type DriverId,
@@ -6,6 +7,7 @@ import {
   type FileSummary,
   type FirmSettings,
   type NewFile,
+  type RuleSet,
   type StaffId,
   type StoredFile,
 } from '../../domain/tachograph.js';
@@ -13,6 +15,7 @@ import type {
   CompanyRoster,
   DriverCompanies,
   DriverPusher,
+  DriverRulesRepository,
   FileRepository,
   Mailer,
   ReminderClaim,
@@ -30,6 +33,25 @@ export class InMemorySettings implements SettingsRepository {
 
   set(companyId: CompanyId, settings: FirmSettings, _by: StaffId, _at: Date): Promise<void> {
     this.byCompany.set(companyId, settings);
+    return Promise.resolve();
+  }
+}
+
+export class InMemoryDriverRules implements DriverRulesRepository {
+  readonly byDriver = new Map<string, RuleSet>();
+
+  get(companyId: CompanyId, driverId: DriverId): Promise<RuleSet> {
+    return Promise.resolve(this.byDriver.get(`${companyId}|${driverId}`) ?? DEFAULT_RULE_SET);
+  }
+
+  set(
+    companyId: CompanyId,
+    driverId: DriverId,
+    ruleSet: RuleSet,
+    _by: StaffId,
+    _at: Date,
+  ): Promise<void> {
+    this.byDriver.set(`${companyId}|${driverId}`, ruleSet);
     return Promise.resolve();
   }
 }

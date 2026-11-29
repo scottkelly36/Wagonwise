@@ -5,6 +5,9 @@ export type CompanyId = Id<'CompanyId'>;
 export type DriverId = Id<'DriverId'>;
 export type StaffId = Id<'StaffId'>;
 
+export type { RuleSet } from './rules-shared.js';
+export { DEFAULT_RULE_SET } from './rules-shared.js';
+
 export type FileKind = 'driver_card' | 'vehicle_unit';
 export type FileSource = 'driver_app' | 'office';
 

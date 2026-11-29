@@ -41,39 +41,32 @@
  * It has been tried only against cases written from the rules, not against a reference analysis of a real card.
  */
 
-import type { ActivityState, DaySegment } from './card-activity.js';
+import type { DaySegment } from './card-activity.js';
+import { domesticDays } from './domestic-rules.js';
+import {
+  dateOf,
+  dayNumber,
+  length,
+  mondayOf,
+  timeline,
+  where,
+  DAY,
+  type Excess,
+  type Exceeds,
+  type Finding,
+  type Interval,
+  type Range,
+  type RuleDay,
+  type RuleSet,
+} from './rules-shared.js';
 
-export type Exceeds = 'continuous_driving' | 'daily_driving';
+export type { Exceeds, Finding, FindingKind, RuleDay, RuleSet } from './rules-shared.js';
+export { DEFAULT_RULE_SET } from './rules-shared.js';
 
 /** A stretch of driving, or of anything else, and what it breaks if it is driving past a limit. */
 export interface FlaggedSegment extends DaySegment {
   /** Which limits this stretch of driving is past. Empty for anything that is not. */
   readonly exceeds: readonly Exceeds[];
-}
-
-export type FindingKind =
-  | 'continuous_driving'
-  | 'daily_driving'
-  | 'weekly_driving'
-  | 'fortnightly_driving'
-  | 'daily_rest'
-  | 'reduced_daily_rests'
-  | 'weekly_rest';
-
-/** One possible infringement. */
-export interface Finding {
-  readonly kind: FindingKind;
-  /** The day (UTC) it starts on: where driving went past the limit, or the Monday of the week or the first week of the two. */
-  readonly date: string;
-  /** The minute of that day where driving went past the limit; 0 for a week. For rests: where the 24 hours began, the reduced rest began, or the six days ended. */
-  readonly minute: number;
-  /**
-   * How much driving there was: in the stretch without a break, between daily rests, in the week, or in the two weeks. For
-   * `daily_rest` the longest rest that could be seen in the 24 hours (time not known included), for `weekly_rest` the time seen from
-   * the end of the last weekly rest, and for `reduced_daily_rests` how many reduced rests there have been (a count, not minutes).
-   */
-  readonly minutes: number;
-  readonly limitMinutes: number;
 }
 
 /** The driving the card holds for one fixed week. */
@@ -90,12 +83,6 @@ export interface DrivingCheck {
   readonly days: ReadonlyMap<string, readonly FlaggedSegment[]>;
   readonly findings: readonly Finding[];
   readonly weeks: readonly WeekTotal[];
-}
-
-/** A day as the check takes it: `undefined` segments means the day did not read cleanly. */
-export interface RuleDay {
-  readonly date: string;
-  readonly segments: readonly DaySegment[] | undefined;
 }
 
 export const LIMITS = {
@@ -117,60 +104,6 @@ export const LIMITS = {
   weeklyDrivingMinutes: 3360,
   fortnightlyDrivingMinutes: 5400,
 } as const;
-
-const DAY = 1440;
-const DAY_MS = 86_400_000;
-const dayNumber = (date: string): number => Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
-const dateOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
-/** The Monday on or before the day (1 January 1970 was a Thursday). */
-const mondayOf = (day: number): number => day - ((day + 3) % 7);
-
-interface Interval {
-  /** Minutes since the start of 1 January 1970 (UTC). */
-  readonly start: number;
-  readonly end: number;
-  readonly state: ActivityState;
-}
-interface Range {
-  readonly start: number;
-  readonly end: number;
-}
-interface Excess extends Range {
-  readonly kind: Exceeds;
-}
-const length = (i: Range): number => i.end - i.start;
-const where = (minute: number): { date: string; minute: number } => ({
-  date: dateOf(Math.floor(minute / DAY)),
-  minute: minute % DAY,
-});
-
-/** Every minute from the first day to the last in order: what the card says, and "not known" where it says nothing. */
-function timeline(days: readonly RuleDay[]): Interval[] {
-  const byDate = new Map(days.map((d) => [d.date, d.segments]));
-  const dates = days.map((d) => dayNumber(d.date));
-  if (dates.length === 0) return [];
-  const out: Interval[] = [];
-  const push = (start: number, end: number, state: ActivityState): void => {
-    if (end <= start) return;
-    const last = out.at(-1);
-    if (last !== undefined && last.state === state && last.end === start) {
-      out[out.length - 1] = { start: last.start, end, state };
-    } else {
-      out.push({ start, end, state });
-    }
-  };
-  for (let d = Math.min(...dates); d <= Math.max(...dates); d++) {
-    const base = d * DAY;
-    let cursor = 0;
-    for (const s of [...(byDate.get(dateOf(d)) ?? [])].sort((a, b) => a.from - b.from)) {
-      push(base + cursor, base + s.from, 'unknown');
-      push(base + s.from, base + s.to, s.state);
-      cursor = Math.max(cursor, s.to);
-    }
-    push(base + cursor, base + DAY, 'unknown');
-  }
-  return out;
-}
 
 /** Driving past 4 hours 30 without a break that counts. */
 function continuous(timelineOf: readonly Interval[]): { excess: Excess[]; findings: Finding[] } {
@@ -523,9 +456,27 @@ function mark(day: RuleDay, excess: readonly Excess[]): FlaggedSegment[] {
  * Checks a run of days, oldest first (any days missing between them count as time not known), and marks the driving past a limit.
  * Give it the days before the ones to show too: a driving period or a week starts before the day it is seen in.
  */
-export function checkDrivingTime(days: readonly RuleDay[]): DrivingCheck {
+export function checkDrivingTime(
+  days: readonly RuleDay[],
+  ruleSet: RuleSet = 'assimilated',
+): DrivingCheck {
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   const tl = timeline(sorted);
+  if (ruleSet !== 'assimilated') {
+    // The domestic rules replace the EU checks: a driver on them is not held to a break after 4 hours 30, a 9 hour day or a weekly limit.
+    const domestic = domesticDays(tl, ruleSet === 'gb_domestic');
+    return {
+      days: new Map(
+        sorted
+          .filter((d) => d.segments !== undefined)
+          .map((d) => [d.date, mark(d, domestic.excess)]),
+      ),
+      findings: domestic.findings.sort(
+        (x, y) => x.date.localeCompare(y.date) || x.minute - y.minute,
+      ),
+      weeks: weekly(sorted).weeks,
+    };
+  }
   const a = continuous(tl);
   const b = daily(tl);
   const w = weekly(sorted);

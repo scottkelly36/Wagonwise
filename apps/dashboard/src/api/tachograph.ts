@@ -1,5 +1,7 @@
 import {
   tachographActivityResponseSchema,
+  tachographDriverRulesRequestSchema,
+  tachographDriverRulesResponseSchema,
   tachographFileDownloadSchema,
   tachographFilesResponseSchema,
   tachographHistoryResponseSchema,
@@ -10,6 +12,7 @@ import {
   type TachographFilesResponse,
   type TachographHistoryResponse,
   type TachographKind,
+  type TachographRuleSet,
   type TachographSettingsDto,
   type UploadTachographFileRequest,
 } from '@wagonwise/contracts/tachograph';
@@ -125,4 +128,23 @@ export async function getTachographActivity(
   );
   throwUnlessSuccess(status, json, [200]);
   return tachographActivityResponseSchema.parse(json);
+}
+
+/** Which drivers' hours rules a driver's card files are checked against. Only changes the checks run when the days are opened. */
+export async function setTachographDriverRules(
+  accessToken: string,
+  companyId: string,
+  driverId: string,
+  ruleSet: TachographRuleSet,
+): Promise<TachographRuleSet> {
+  const { status, json } = await requestJson(
+    'PUT',
+    `${base(companyId)}/drivers/${encodeURIComponent(driverId)}/rules`,
+    {
+      body: tachographDriverRulesRequestSchema.parse({ ruleSet }),
+      authorization: bearer(accessToken),
+    },
+  );
+  throwUnlessSuccess(status, json, [200]);
+  return tachographDriverRulesResponseSchema.parse(json).ruleSet;
 }

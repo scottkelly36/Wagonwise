@@ -1,7 +1,12 @@
 import { sql } from 'kysely';
 import { makeId } from '../../../shared/brand.js';
-import type { FileRepository, SettingsRepository } from '../application/ports.js';
+import type {
+  DriverRulesRepository,
+  FileRepository,
+  SettingsRepository,
+} from '../application/ports.js';
 import {
+  DEFAULT_RULE_SET,
   DEFAULT_SETTINGS,
   type CompanyId,
   type DriverId,
@@ -10,6 +15,7 @@ import {
   type FileSummary,
   type FirmSettings,
   type NewFile,
+  type RuleSet,
   type StaffId,
   type StoredFile,
 } from '../domain/tachograph.js';
@@ -45,6 +51,32 @@ export class PostgresSettingsRepository implements SettingsRepository {
       on conflict (company_id) do update
         set drivers_may_send = excluded.drivers_may_send, retention_months = excluded.retention_months, reminders_enabled = excluded.reminders_enabled,
             updated_at = excluded.updated_at, updated_by = excluded.updated_by
+    `.execute(this.db);
+  }
+}
+
+export class PostgresDriverRulesRepository implements DriverRulesRepository {
+  constructor(private readonly db: UntypedDb) {}
+
+  async get(companyId: CompanyId, driverId: DriverId): Promise<RuleSet> {
+    const { rows } = await sql<{ rule_set: RuleSet }>`
+      select rule_set from tachograph.driver_rules where company_id = ${companyId} and driver_id = ${driverId}
+    `.execute(this.db);
+    return rows[0]?.rule_set ?? DEFAULT_RULE_SET;
+  }
+
+  async set(
+    companyId: CompanyId,
+    driverId: DriverId,
+    ruleSet: RuleSet,
+    by: StaffId,
+    at: Date,
+  ): Promise<void> {
+    await sql`
+      insert into tachograph.driver_rules (company_id, driver_id, rule_set, updated_at, updated_by)
+      values (${companyId}, ${driverId}, ${ruleSet}, ${at}, ${by})
+      on conflict (company_id, driver_id) do update
+        set rule_set = excluded.rule_set, updated_at = excluded.updated_at, updated_by = excluded.updated_by
     `.execute(this.db);
   }
 }

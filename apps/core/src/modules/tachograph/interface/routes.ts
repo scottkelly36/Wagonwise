@@ -1,5 +1,6 @@
 import {
   sendMyTachographFileRequestSchema,
+  tachographDriverRulesRequestSchema,
   tachographActivityParamsSchema,
   tachographActivityQuerySchema,
   tachographCompanyParamsSchema,
@@ -25,6 +26,7 @@ import {
   listHistory,
   listMine,
   sendMyFile,
+  setDriverRules,
   setFirmSettings,
   uploadFile,
   type CompanyNotFound,
@@ -197,6 +199,7 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
         ? {
             status: 200,
             body: {
+              ruleSet: result.value.ruleSet,
               days: result.value.days.map((d) => ({
                 date: d.date,
                 distanceKm: d.distanceKm,
@@ -213,6 +216,23 @@ export function registerTachographRoutes(app: FastifyInstance, deps: TachographR
             },
           }
         : failure(result.error);
+    }),
+  );
+
+  app.put('/staff/tachograph/companies/:companyId/drivers/:driverId/rules', (request, reply) =>
+    asStaff(request, reply, async (caller, staffId) => {
+      const params = tachographActivityParamsSchema.safeParse(request.params);
+      const body = tachographDriverRulesRequestSchema.safeParse(request.body);
+      if (!params.success || !body.success) return INVALID;
+      const result = await setDriverRules(
+        deps.tachograph,
+        caller,
+        makeId<'StaffId'>(staffId),
+        makeId<'CompanyId'>(params.data.companyId),
+        makeId<'DriverId'>(params.data.driverId),
+        body.data.ruleSet,
+      );
+      return result.ok ? { status: 200, body: { ruleSet: result.value } } : failure(result.error);
     }),
   );
 

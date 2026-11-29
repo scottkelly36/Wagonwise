@@ -257,13 +257,16 @@ export const tachographFindingSchema = z.object({
     'daily_rest',
     'reduced_daily_rests',
     'weekly_rest',
+    'domestic_daily_driving',
+    'domestic_duty',
   ]),
   date: isoDateSchema,
   minute: z.number().int().min(0).max(1439),
   /**
    * The driving in the stretch without a break, between daily rests, in the week, or in the two weeks. For the rest kinds: the longest
    * rest that could be seen (`daily_rest`), the time seen since the last weekly rest ended (`weekly_rest`), or how many reduced daily
-   * rests there have been, a count and not minutes (`reduced_daily_rests`).
+   * rests there have been, a count and not minutes (`reduced_daily_rests`). For the GB domestic kinds: the driving
+   * (`domestic_daily_driving`) or the time on duty (`domestic_duty`) in the working day.
    */
   minutes: z.number().int().min(0),
   limitMinutes: z.number().int().min(0),
@@ -278,7 +281,27 @@ export const tachographWeekSchema = z.object({
 });
 export type TachographWeek = z.infer<typeof tachographWeekSchema>;
 
+/**
+ * Which drivers' hours rules a driver's card is checked against: the assimilated EU rules (most goods vehicles over 3.5 tonnes, the
+ * default), the GB domestic rules for goods vehicles, or the domestic rules for a goods vehicle of 3.5 tonnes or under on the kinds of
+ * work that are not held to the duty limit (inspection, repair, maintenance, installation, commercial travelling and so on).
+ */
+export const tachographRuleSetSchema = z.enum([
+  'assimilated',
+  'gb_domestic',
+  'gb_domestic_light_goods',
+]);
+export type TachographRuleSet = z.infer<typeof tachographRuleSetSchema>;
+
+/** `PUT /staff/tachograph/companies/:companyId/drivers/:driverId/rules`. */
+export const tachographDriverRulesRequestSchema = z.object({ ruleSet: tachographRuleSetSchema });
+export type TachographDriverRulesRequest = z.infer<typeof tachographDriverRulesRequestSchema>;
+export const tachographDriverRulesResponseSchema = tachographDriverRulesRequestSchema;
+export type TachographDriverRulesResponse = TachographDriverRulesRequest;
+
 export const tachographActivityResponseSchema = z.object({
+  /** The rules the findings were worked out against, the driver's setting. */
+  ruleSet: tachographRuleSetSchema.default('assimilated'),
   /** Oldest day first; only days a file holds a record for. */
   days: z.array(tachographActivityDaySchema),
   /** Possible infringements starting in these days, and weeks and fortnights that touch them. Empty means none were found, not that none occurred. */
