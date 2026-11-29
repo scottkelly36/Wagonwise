@@ -18,6 +18,7 @@ import {
   coverProblem,
   lastCoverDay,
   ukToday,
+  noRegularVehicle,
   vehicleName,
   vehicleSummary,
 } from '../../lib/driver-vehicle';
@@ -468,6 +469,7 @@ function VehicleCell(props: {
 }) {
   const today = ukToday();
   const summary = vehicleSummary(props.link, props.vehicles, today);
+  const noRegular = noRegularVehicle(props.vehicles.length);
   const [editing, setEditing] = useState(false);
   const [usual, setUsual] = useState('');
   const [cover, setCover] = useState('');
@@ -483,7 +485,11 @@ function VehicleCell(props: {
   if (!editing) {
     return (
       <span>
-        {summary.regular ?? <span className="text-muted">None given</span>}
+        {summary.regular ?? (
+          <span className={noRegular.warning ? 'text-warning' : 'text-muted'}>
+            {noRegular.text}
+          </span>
+        )}
         {summary.cover !== undefined && (
           <>
             <br />

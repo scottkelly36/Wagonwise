@@ -56,6 +56,17 @@ export function vehicleSummary(
   };
 }
 
+/**
+ * What the table says for a driver with no regular vehicle. A firm with one vehicle needs none given (every driver there is in it), but
+ * a firm with several has a driver who cannot do a daily check without a job until they are given one, and a column of "None given"
+ * must not hide that.
+ */
+export function noRegularVehicle(vehicleCount: number): { text: string; warning: boolean } {
+  if (vehicleCount === 1) return { text: 'Your only vehicle (nothing to set)', warning: false };
+  if (vehicleCount === 0) return { text: 'No vehicles yet', warning: false };
+  return { text: 'None given: no daily check without a job', warning: true };
+}
+
 /** Why a cover form cannot be saved yet, or nothing when it can. */
 export function coverProblem(
   coverVehicleId: string,

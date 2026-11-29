@@ -1,6 +1,13 @@
 import type { FleetVehicleDto } from '@wagonwise/contracts/fleet';
 import { describe, expect, it } from 'vitest';
-import { coverProblem, lastCoverDay, ukToday, vehicleName, vehicleSummary } from './driver-vehicle';
+import {
+  coverProblem,
+  lastCoverDay,
+  noRegularVehicle,
+  ukToday,
+  vehicleName,
+  vehicleSummary,
+} from './driver-vehicle';
 
 const vehicles = [
   { id: 'a', name: 'Big Wagon', registration: 'AB12 CDE' },
@@ -29,6 +36,20 @@ describe('what the Drivers table says about a driver’s vehicles', () => {
     expect(vehicleSummary({}, vehicles, '2026-12-13')).toEqual({
       regular: undefined,
       cover: undefined,
+    });
+  });
+});
+
+describe('a driver with no regular vehicle', () => {
+  it('needs nothing in a firm of one vehicle, and is warned about in a firm of several', () => {
+    expect(noRegularVehicle(1)).toEqual({
+      text: 'Your only vehicle (nothing to set)',
+      warning: false,
+    });
+    expect(noRegularVehicle(0).warning).toBe(false);
+    expect(noRegularVehicle(2)).toEqual({
+      text: 'None given: no daily check without a job',
+      warning: true,
     });
   });
 });
