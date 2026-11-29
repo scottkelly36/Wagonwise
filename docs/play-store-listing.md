@@ -39,7 +39,7 @@ Text for Google Play (App access) and for App Store Connect (App Review Informat
 > WagonWise needs sign-in with an email address and password, plus a six-digit code emailed to that address.
 >
 > 1. Install the app and open it. On the sign-in screen enter **[reviewer email]** and **[app password]**, and tap Sign in.
-> 2. The app asks for a six-digit code. Type **[review code]** and tap Continue. *(With the mailbox option instead: open **[webmail address]**, sign in as **[reviewer email]** with the password **[mailbox password]**, read the code that was emailed, type it into the app and tap Continue.)*
+> 2. The app asks for a six-digit code. Type **[review code]** and tap Continue. _(With the mailbox option instead: open **[webmail address]**, sign in as **[reviewer email]** with the password **[mailbox password]**, read the code that was emailed, type it into the app and tap Continue.)_
 > 3. A privacy screen ("Before you start") appears: read it and tap "I understand".
 > 4. A short four-screen tour appears: tap Skip (top right), or Next to read it. It shows once per phone and is under More > How it works.
 > 5. Allow location when asked (used only while the app is open). The camera and microphone are asked for only if you use proof photos or voice reports, and notifications are optional.
