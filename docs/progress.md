@@ -35,8 +35,8 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 
 - **Merged to main (PRs up to 463; `history/log.md`):** tachograph files, activity bars, possible infringements, rest checks and GB domestic rules chosen per driver (`tachograph-download-scope.md`);
   a daily check without a job (a vehicle given to each driver, a cover with a last day, a firm's only vehicle, a firm setting "any vehicle"; migration 0114; `modules.md`); the pretend-card screen removed.
-- **Waiting on the 1.3.1 store build** (`app.config.ts` says 1.3.1; the stores have 1.3.0): the app halves reach drivers only with it. Core, servers and portal were live on merge. **Before the build:** correct the
-  send notice in `src/lib/tachograph-send.ts` ("WagonWise does not open the file") and bump `TACHOGRAPH_WORDING_VERSION`.
+- **Waiting on the 1.3.1 store build** (`app.config.ts` says 1.3.1; the stores have 1.3.0): the app halves reach drivers only with it. Core, servers and portal were live on merge. The send notice now says WagonWise
+  reads the file (wording version 2), and iPhone shows no trial offer or sign-up link there (Apple 3.1).
 - **Review account (PR 463):** `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` on core give one password account a known sign-in code for Apple's reviewer; steps in `play-store-listing.md`.
   **Remove both and redeploy once Apple approves** (only a boot warning reminds you).
 - **Held:** branch `tachograph-usb-reader` needs main merged in after 1.3.1 (conflicts on `read-card.tsx`, `more.tsx`, `log.md`; keep the reader's screen).

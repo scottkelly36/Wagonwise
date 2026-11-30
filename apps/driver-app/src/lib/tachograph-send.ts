@@ -69,18 +69,30 @@ export function statusText(lastDownloadedOn: string | undefined, now: Date): str
 export function sendNotice(companyName: string): readonly string[] {
   return [
     `This file goes to ${companyName}. It holds a record of your driving and rest times, which your company has to keep and may have to show to DVSA.`,
-    `Only ${companyName} can see it, and WagonWise support if they are helping with a problem. WagonWise does not open the file.`,
+    `Only ${companyName} can see it, and WagonWise support if they are helping with a problem. WagonWise reads the file to show ${companyName} your card details, your driving and rest times, and possible breaches of the driving limits.`,
     `${companyName} keeps it for at least 12 months. If you delete your WagonWise account, the company still holds the copy it was sent.`,
   ];
 }
 
 /**
- * Shown to a driver whose company is not on WagonWise yet. It says what the office gets and where to find out more; it names no price and
- * makes no promise about the law, and the driver chooses whether to tell anyone.
+ * Shown to a driver whose company is not on WagonWise yet. It says what the office gets and, except on iPhone, where to find out more; it
+ * names no price and makes no promise about the law, and the driver chooses whether to tell anyone.
  */
 export const INTEREST_HEADING = 'Want your firm to see this too?';
-export const INTEREST_TEXT =
-  'In the WagonWise portal your company sees when each driver’s card download is due, gets a reminder before it is late, and keeps the files in one place. It is made for haulage firms and is free to try.';
+const INTEREST_BASE =
+  'In the WagonWise portal your company sees when each driver’s card download is due, gets a reminder before it is late, and keeps the files in one place. It is made for haulage firms';
+
+/**
+ * Apple's App Review Guidelines (3.1) bar an app, outside the US store, from sending people to buy something other than through Apple.
+ * The portal is paid for after its trial, so on iPhone the card says nothing about trying it and has no sign-up link.
+ */
+export function offersOwnFirmTrial(os: string): boolean {
+  return os !== 'ios';
+}
+
+export function interestText(os: string): string {
+  return offersOwnFirmTrial(os) ? `${INTEREST_BASE} and is free to try.` : `${INTEREST_BASE}.`;
+}
 export const INTEREST_BOSS_BUTTON = 'Tell your boss about it';
 export const INTEREST_OWN_FIRM_LINK = 'Run your own firm? Start a free trial';
 
