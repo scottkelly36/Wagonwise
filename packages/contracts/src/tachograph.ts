@@ -9,8 +9,9 @@ import { z } from 'zod';
  * for 12 months. They are named here so there is one place to change them.
  */
 
-/** The wording version a driver agreed to when sending a file; bumped when the notice in the app changes. */
-export const TACHOGRAPH_WORDING_VERSION = 1;
+/** The wording version a driver agreed to when sending a file; bumped when the notice in the app changes.
+ * 2 (2026-11-30): it says WagonWise reads the file; 1 said it did not open it. */
+export const TACHOGRAPH_WORDING_VERSION = 2;
 
 export const tachographKindSchema = z.enum(['driver_card', 'vehicle_unit']);
 export type TachographKind = z.infer<typeof tachographKindSchema>;

@@ -87,9 +87,10 @@ card files (the stored bytes) and shows each day's driving, other work, availabi
 time, and the distance, for a fortnight at a time. Nothing new is stored: it is read from the file we already hold, on demand, so it also
 works for files received before the activity was read, and there is no second copy to keep in step with the retention. What is new is what a
 manager can see at a glance: a driver's working pattern. The file always held it, and the firm could read it in any download tool, but the
-portal now lays it out. The staff route is for `manage_fleet` only. Times are shown in UTC, the day a card record is kept for. For the DPIA,
-the solicitor, and the driver notice in the app, which still says WagonWise "does not open the file" (see the hand-over note: the wording
-version needs a decision from the owner).
+portal now lays it out. The staff route is for `manage_fleet` only. Times are shown in UTC, the day a card record is kept for. For the DPIA and
+the solicitor. The notice a driver sees before sending said WagonWise "does not open the file"; from 2026-11-30 it says WagonWise reads it to
+show the company the card details, driving and rest times and possible breaches of the driving limits (`TACHOGRAPH_WORDING_VERSION` 2, stored
+with each file sent; files sent under 1 saw the old line).
 
 **Reading the activity on the card file (2026-11-28, migration 0112):** from a driver card file we also keep the first and last day it holds
 records for and the number of those days on which the card was in use for driving, work or availability, so the portal can show what period a

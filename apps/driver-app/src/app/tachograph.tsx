@@ -29,8 +29,9 @@ import {
   INTEREST_BOSS_BUTTON,
   INTEREST_HEADING,
   INTEREST_OWN_FIRM_LINK,
-  INTEREST_TEXT,
+  interestText,
   INTERVAL_TEXT,
+  offersOwnFirmTrial,
   sendNotice,
   sizeText,
   statusText,
@@ -58,8 +59,8 @@ function sendProblem(error: unknown): string {
 
 /**
  * Send your driver card file to a company you drive for. The driver picks a file their download tool saved, sees which company gets it
- * and what that means, then sends. Nothing in the file is read: the company gets it exactly as it was, and the portal tracks when
- * the next download is due.
+ * and what that means, then sends. The company gets the file exactly as it was; WagonWise reads it so the portal can show the card's
+ * details and days, and tracks when the next download is due.
  */
 export default function TachographScreen() {
   const mine = useMyTachograph();
@@ -151,7 +152,7 @@ export default function TachographScreen() {
             </Text>
             <View style={styles.card} testID="tachograph-interest">
               <Text style={styles.heading}>{INTEREST_HEADING}</Text>
-              <Text style={styles.body}>{INTEREST_TEXT}</Text>
+              <Text style={styles.body}>{interestText(Platform.OS)}</Text>
               <TouchableOpacity
                 style={styles.button}
                 onPress={() => router.push('/refer')}
@@ -160,13 +161,15 @@ export default function TachographScreen() {
               >
                 <Text style={styles.buttonText}>{INTEREST_BOSS_BUTTON}</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => void Linking.openURL(HAULIERS_SIGNUP_URL).catch(() => undefined)}
-                accessibilityRole="link"
-                testID="tachograph-interest-own"
-              >
-                <Text style={styles.link}>{INTEREST_OWN_FIRM_LINK}</Text>
-              </TouchableOpacity>
+              {offersOwnFirmTrial(Platform.OS) && (
+                <TouchableOpacity
+                  onPress={() => void Linking.openURL(HAULIERS_SIGNUP_URL).catch(() => undefined)}
+                  accessibilityRole="link"
+                  testID="tachograph-interest-own"
+                >
+                  <Text style={styles.link}>{INTEREST_OWN_FIRM_LINK}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </>
         ) : chosen !== undefined ? (
