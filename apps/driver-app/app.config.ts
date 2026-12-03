@@ -10,7 +10,7 @@ const config: ExpoConfig = {
   slug: 'wagonwise-driver-app',
   // Store-build version, bumped by hand on each `eas build` (README: "Versions and updates").
   // OTA updates can't change it — it's baked into the binary.
-  version: '1.3.1',
+  version: '1.3.2',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'wagonwise',
@@ -47,6 +47,9 @@ const config: ExpoConfig = {
     // The app only uses the encryption built into iOS (HTTPS), which is exempt, so each TestFlight build is not held up
     // asking the export-compliance question.
     config: { usesNonExemptEncryption: false },
+    // The plug-in tachograph card reader: Apple's documentation says an app needs this to be given the smart-card reader slots
+    // (docs/tachograph-card-reader.md; not yet tried on a phone).
+    entitlements: { 'com.apple.security.smartcard': true },
   },
   android: {
     package: 'com.wagonwise.driverapp',
@@ -139,4 +142,20 @@ const withOptionalPortraitScreen: ConfigPlugin = (cfg) =>
     return mod;
   });
 
-export default withOptionalPortraitScreen(config);
+/**
+ * The USB card reader needs a phone that can act as a USB host. Saying so as optional keeps Google Play showing the app to phones
+ * without it (the card reader is one small part of the app), where a required feature would hide the app from them.
+ */
+const withOptionalUsbHost: ConfigPlugin = (cfg) =>
+  withAndroidManifest(cfg, (mod) => {
+    const manifest = mod.modResults.manifest;
+    const name = 'android.hardware.usb.host';
+    const others = (manifest['uses-feature'] ?? []).filter((f) => f.$['android:name'] !== name);
+    manifest['uses-feature'] = [
+      ...others,
+      { $: { 'android:name': name, 'android:required': 'false' } },
+    ];
+    return mod;
+  });
+
+export default withOptionalUsbHost(withOptionalPortraitScreen(config));

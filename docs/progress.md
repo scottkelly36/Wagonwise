@@ -39,7 +39,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
   reads the file (wording version 2), and iPhone shows no trial offer or sign-up link there (Apple 3.1).
 - **Review account (PR 463):** `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` on core give one password account a known sign-in code for Apple's reviewer; steps in `play-store-listing.md`.
   **Remove both and redeploy once Apple approves** (only a boot warning reminds you).
-- **Held:** branch `tachograph-usb-reader` needs main merged in after 1.3.1 (conflicts on `read-card.tsx`, `more.tsx`, `log.md`; keep the reader's screen).
+- **Card reader, release 1.3.2 (`tachograph-card-reader.md`):** for both stores. **Never run on an iPhone or read a real card:** try both on the test-track builds before drivers get it.
 - **Needs a person:** a trained person or solicitor to check the driving-hours rules (never compared with a real card analysis); a DPIA. **Known limits:** no bulk vehicle assignment; "any vehicle" ignores the assigned one;
   no typed registration for a replacement; per-vehicle domestic rules need the card's vehicles-used records.
 
@@ -60,7 +60,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); tachograph files, activity, limits and domestic rules are built (section above; `tachograph-download-scope.md`), the app side needs 1.3.1. Ideas: `ideas.md`, `phase-5-ideas.md`.
 
 **How the driver app ships:** JavaScript-only changes go out over the air to the installed version (`runtimeVersion` follows
-`version`, **1.3.1** in `app.config.ts` while the newest store builds are 1.3.0: `eas update` is published for that version only, so a phone on an older build ignores it). A native
+`version`, **1.3.2** in `app.config.ts` while the newest store builds are 1.3.1: `eas update` is published for that version only, so a phone on an older build ignores it). A native
 change (new package, plugin or permission) needs `version` bumped and a Play build. Both run from `driver-app-release.yml`: the
 `release` label on a PR (the owner says when; adding it after the merge releases main as it is), or Run workflow with mode `update` or
 `build`. Merging alone publishes nothing. **Core, the servers and the portal go live before the app.**

@@ -8,19 +8,27 @@ import {
   splitResponse,
   swText,
   TACHOGRAPH_AID,
+  TACHOGRAPH_G2_AID,
+  updateBinary,
 } from './apdu';
 import {
   APPLICATION_FILES,
   FID,
+  G2_APPLICATION_IDENTIFICATION,
+  G2_CERTIFICATES,
+  G2_FILES,
+  G2_SIGN_CERTIFICATE,
+  G2_STEPS,
   parseAppIdentification,
   ROOT_FILES,
   TOTAL_STEPS,
 } from './card-files';
+import { CURVE_IDENTIFIERS, curveIdentifier, signingProfile } from './certificate';
 import { buildDdd, DddFormatError, encodeRecord, parseDdd } from './ddd';
 import { downloadDriverCard } from './download-card';
 import { CardError, cardErrorText } from './errors';
 import { exchange } from './reader';
-import { SimulatedCard } from './simulated-card';
+import { SimulatedCard, simulatedCertificate } from './simulated-card';
 
 const hex = (b: Uint8Array): string =>
   [...b]
@@ -97,7 +105,10 @@ describe('downloading a driver card', () => {
     // Every file's bytes are exactly the card's, and a signature record follows exactly the signed ones, straight after.
     for (const [i, record] of records.entries()) {
       if (record.appendix === 0) {
-        expect(record.data).toEqual(card.fileBytes(record.fid));
+        // The one file the card changes afterwards: the download holds the date as it was before this download.
+        expect(record.data).toEqual(
+          record.fid === FID.CARD_DOWNLOAD ? new Uint8Array(4) : card.fileBytes(record.fid),
+        );
         const spec = [...ROOT_FILES, ...APPLICATION_FILES].find((f) => f.fid === record.fid);
         const signed = record.fid === FID.APPLICATION_IDENTIFICATION || spec?.signed === true;
         const next = records[i + 1];
@@ -162,17 +173,22 @@ describe('downloading a driver card', () => {
 
   it('reports progress for each file, from the first to the last', async () => {
     const seen: number[] = [];
+    const totals: number[] = [];
     const names: string[] = [];
     await downloadDriverCard(new SimulatedCard(), {
       onProgress: (p) => {
         seen.push(p.step);
         names.push(p.file);
-        expect(p.steps).toBe(TOTAL_STEPS);
+        totals.push(p.steps);
       },
     });
     expect(seen[0]).toBe(0);
     expect(Math.max(...seen)).toBe(TOTAL_STEPS - 1);
     expect(names).toContain('Driver activity');
+    // The total allows for a newer card until the card says it is not one, which is asked after the two files at the top.
+    const asked = names.indexOf('Tachograph application');
+    expect(totals.slice(0, asked + 1)).toEqual(new Array(asked + 1).fill(TOTAL_STEPS + G2_STEPS));
+    expect(totals.slice(asked + 1).every((t) => t === TOTAL_STEPS)).toBe(true);
   });
 
   it('turns the card off when it is done, even after a failure', async () => {
@@ -197,6 +213,21 @@ describe('when something is not right', () => {
     fails(new SimulatedCard({ removeAfterCommands: 40 }), 'card_removed'));
   it('says it is not a driver card', () =>
     fails(new SimulatedCard({ cardType: 2 }), 'not_driver_card'));
+  it.each([0x6a86, 0x6a82, 0x6d00])(
+    'says a bank card is not a driver card, whatever its refusal (%#x)',
+    async (sw) => {
+      const bankCard = {
+        powerOn: async () => Uint8Array.from([0x3b, 0x00]),
+        transmit: async () => Uint8Array.from([sw >> 8, sw & 0xff]),
+        powerOff: async () => undefined,
+      };
+      await expect(downloadDriverCard(bankCard)).rejects.toMatchObject({
+        code: 'not_driver_card',
+      });
+    },
+  );
+  it('still calls a damaged driver card damaged when a later file is missing', () =>
+    fails(new SimulatedCard({ missing: [FID.DRIVER_ACTIVITY_DATA] }), 'file_missing'));
   it('says a needed file is missing', () =>
     fails(new SimulatedCard({ missing: [FID.DRIVER_ACTIVITY_DATA] }), 'file_missing'));
   it('says the card would not sign', () =>
@@ -235,6 +266,207 @@ describe('when something is not right', () => {
       expect(text.length).toBeGreaterThan(20);
     }
     expect(cardErrorText(new Error('boom'))).toMatch(/did not understand/);
+  });
+});
+
+const writes = (card: SimulatedCard) => card.log.filter((c) => c[1] === 0xd6).map(hex);
+
+const NOW = new Date('2026-12-03T10:00:00Z');
+// 2026-12-03T10:00:00Z is 1,796,292,000 seconds after 1970.
+const NOW_BYTES = [0x6b, 0x11, 0x3d, 0xa0];
+
+describe('recording the download on the card', () => {
+  it('writes the date to the card once, after everything has been read', async () => {
+    const card = new SimulatedCard();
+    const result = await downloadDriverCard(card, { now: () => NOW });
+    expect(result.markedOnCard).toBe(true);
+    expect(writes(card)).toEqual([hex(updateBinary(0, Uint8Array.from(NOW_BYTES)))]);
+    expect(card.fileBytes(FID.CARD_DOWNLOAD)).toEqual(Uint8Array.from(NOW_BYTES));
+    // It is the very last thing, and it goes to the right file.
+    expect(card.log.slice(-3).map(hex)).toEqual([
+      hex(selectApplication(TACHOGRAPH_AID)),
+      hex(selectFile(FID.CARD_DOWNLOAD)),
+      writes(card)[0],
+    ]);
+  });
+
+  it('still gives the file when the card will not record the date, and says so', async () => {
+    const said: string[] = [];
+    const result = await downloadDriverCard(new SimulatedCard({ refuseUpdate: true }), {
+      log: (line) => said.push(line),
+    });
+    expect(result.markedOnCard).toBe(false);
+    expect(parseDdd(result.ddd).length).toBeGreaterThan(10);
+    expect(said.join(' ')).toContain('could not mark');
+  });
+
+  it.each([5, 40, 150])(
+    'leaves the card unmarked when the read fails after %i commands',
+    async (after) => {
+      const card = new SimulatedCard({ secondGeneration: 'v2', removeAfterCommands: after });
+      await expect(downloadDriverCard(card)).rejects.toMatchObject({ code: 'card_removed' });
+      expect(writes(card)).toEqual([]);
+    },
+  );
+
+  it('leaves the card unmarked when it is the newer records that fail', async () => {
+    const card = new SimulatedCard({
+      secondGeneration: 'v2',
+      missing: [FID.GNSS_PLACES],
+    });
+    await expect(downloadDriverCard(card)).rejects.toMatchObject({ code: 'file_missing' });
+    expect(writes(card)).toEqual([]);
+  });
+});
+
+describe('a newer (second generation) card', () => {
+  const generationTwo = (ddd: Uint8Array) => parseDdd(ddd).filter((r) => r.appendix >= 2);
+
+  it('holds both sets of records, the newer ones marked 02 and signed with 03, in the order read', async () => {
+    const card = new SimulatedCard({ secondGeneration: 'v2' });
+    const result = await downloadDriverCard(card);
+    expect(result.secondGeneration).toBe(true);
+    expect(result.markedOnCard).toBe(true);
+    expect(result.files).toHaveLength(TOTAL_STEPS + G2_STEPS);
+    expect(result.files.every((f) => !f.skipped)).toBe(true);
+
+    const records = generationTwo(result.ddd);
+    const unsigned = [G2_SIGN_CERTIFICATE, ...G2_CERTIFICATES];
+    expect(records.filter((r) => r.appendix === 2).map((r) => r.fid)).toEqual(
+      [...unsigned, G2_APPLICATION_IDENTIFICATION, ...G2_FILES].map((f) => f.fid),
+    );
+    for (const [i, record] of records.entries()) {
+      if (record.appendix !== 2) continue;
+      expect(record.data).toEqual(card.fileBytes(record.fid, 2));
+      const signed = !unsigned.some((f) => f.fid === record.fid);
+      const next = records[i + 1];
+      expect(next?.fid === record.fid && next.appendix === 3).toBe(signed);
+      if (signed) expect(next?.data).toEqual(card.signatureFor(record.fid, 2));
+    }
+    // The first-generation records are all still there, as before.
+    const first = await downloadDriverCard(new SimulatedCard());
+    expect(parseDdd(result.ddd).filter((r) => r.appendix < 2)).toEqual(parseDdd(first.ddd));
+    // Both applications are told of the download.
+    expect(writes(card)).toHaveLength(2);
+  });
+
+  it('copes with a version 1 card, which has none of the six newest files', async () => {
+    const result = await downloadDriverCard(new SimulatedCard({ secondGeneration: 'v1' }));
+    const skipped = result.files.filter((f) => f.skipped).map((f) => f.fid);
+    expect(skipped).toEqual([
+      FID.APPLICATION_IDENTIFICATION_V2,
+      FID.PLACES_AUTHENTICATION,
+      FID.GNSS_PLACES_AUTHENTICATION,
+      FID.BORDER_CROSSINGS,
+      FID.LOAD_UNLOAD_OPERATIONS,
+      FID.LOAD_TYPE_ENTRIES,
+    ]);
+    expect(generationTwo(result.ddd).some((r) => skipped.includes(r.fid))).toBe(false);
+  });
+
+  it.each([
+    ['NIST P-256', 0x01, 64],
+    ['brainpoolP256r1', 0x01, 64],
+    ['NIST P-384', 0x02, 96],
+    ['brainpoolP384r1', 0x02, 96],
+    ['brainpoolP512r1', 0x03, 128],
+    ['NIST P-521', 0x03, 132],
+  ])('hashes and signs to suit a %s key', async (curve, hashCode, length) => {
+    const card = new SimulatedCard({ secondGeneration: 'v2', curve });
+    const result = await downloadDriverCard(card);
+    const signatures = generationTwo(result.ddd).filter((r) => r.appendix === 3);
+    expect(signatures.every((r) => r.data.length === length)).toBe(true);
+    const hashes = new Set(card.log.filter((c) => c[0] === 0x80).map((c) => c[3]));
+    expect(hashes).toEqual(new Set([0x00, hashCode]));
+  });
+
+  it('gives the same file from a card that names the exact length at the end of a file', async () => {
+    const plain = await downloadDriverCard(new SimulatedCard({ secondGeneration: 'v2' }));
+    const exact = await downloadDriverCard(
+      new SimulatedCard({ secondGeneration: 'v2', saysExactLength: true }),
+    );
+    expect(exact.ddd).toEqual(plain.ddd);
+  });
+
+  it('refuses a card whose key it does not know, naming the curve for the log', async () => {
+    const card = new SimulatedCard({ secondGeneration: 'v2', curve: '2a8648ce3d030101' });
+    await expect(downloadDriverCard(card)).rejects.toMatchObject({
+      code: 'protocol',
+      message: expect.stringContaining('2a8648ce3d030101'),
+    });
+    expect(writes(card)).toEqual([]);
+  });
+
+  it('refuses driving records shorter than the card says they are', async () => {
+    const card = new SimulatedCard({ secondGeneration: 'v2' });
+    const transmit = card.transmit.bind(card);
+    let activity = false;
+    let newer = false;
+    card.transmit = (command) => {
+      if (command[1] === 0xa4 && command[2] === 0x04) newer = command[5 + 1] === 0x53;
+      if (command[1] === 0xa4 && command[2] === 0x02) {
+        activity = newer && command[5] === 0x05 && command[6] === 0x04;
+      }
+      // Beyond the first 1,000 bytes this card behaves as if the file had ended.
+      const offset = ((command[2] as number) << 8) | (command[3] as number);
+      if (activity && command[1] === 0xb0 && offset >= 1000) {
+        return Promise.resolve(Uint8Array.from([0x6b, 0x00]));
+      }
+      return transmit(command);
+    };
+    await expect(downloadDriverCard(card)).rejects.toMatchObject({ code: 'read_failed' });
+    expect(writes(card)).toEqual([]);
+  });
+
+  it('does not take any other refusal for the end of a file', async () => {
+    const card = new SimulatedCard({ secondGeneration: 'v2' });
+    const transmit = card.transmit.bind(card);
+    let newer = false;
+    card.transmit = (command) => {
+      if (command[1] === 0xa4 && command[2] === 0x04) newer = command[5 + 1] === 0x53;
+      if (newer && command[1] === 0xb0) return Promise.resolve(Uint8Array.from([0x69, 0x82]));
+      return transmit(command);
+    };
+    await expect(downloadDriverCard(card)).rejects.toMatchObject({ code: 'read_failed' });
+  });
+
+  it('is not asked for newer records when it has none', async () => {
+    const card = new SimulatedCard();
+    const result = await downloadDriverCard(card);
+    expect(result.secondGeneration).toBe(false);
+    const asked = card.log.findIndex((c) => hex(c) === hex(selectApplication(TACHOGRAPH_G2_AID)));
+    expect(asked).toBeGreaterThan(0);
+    expect(card.log.filter((c) => c[1] === 0xa4 && c[2] === 0x04)).toHaveLength(3);
+    expect(generationTwo(result.ddd)).toEqual([]);
+  });
+
+  it('does not guess when the card gives an unclear answer about newer records', async () => {
+    const card = new SimulatedCard({ secondGeneration: 'v2' });
+    const transmit = card.transmit.bind(card);
+    card.transmit = (command) =>
+      hex(command) === hex(selectApplication(TACHOGRAPH_G2_AID))
+        ? Promise.resolve(Uint8Array.from([0x6f, 0x00]))
+        : transmit(command);
+    await expect(downloadDriverCard(card)).rejects.toMatchObject({ code: 'read_failed' });
+    expect(writes(card)).toEqual([]);
+  });
+});
+
+describe('the certificate that says how a newer card signs', () => {
+  it('gives the hash and signature length for the curve it names', () => {
+    const certificate = simulatedCertificate(CURVE_IDENTIFIERS['brainpoolP384r1'] as string, 1);
+    expect(curveIdentifier(certificate)).toBe('2b240303020801010b');
+    expect(signingProfile(certificate)).toEqual({
+      curve: 'brainpoolP384r1',
+      hash: 0x02,
+      signatureLength: 96,
+    });
+  });
+
+  it('gives nothing for bytes that are not a certificate', () => {
+    expect(signingProfile(new Uint8Array(40))).toBeUndefined();
+    expect(signingProfile(new Uint8Array(0))).toBeUndefined();
+    expect(signingProfile(Uint8Array.from([0x7f, 0x21, 0x82, 0xff, 0xff, 0x00]))).toBeUndefined();
   });
 });
 

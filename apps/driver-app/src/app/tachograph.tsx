@@ -141,9 +141,18 @@ export default function TachographScreen() {
         ) : mine.isLoading ? (
           <ActivityIndicator color={colors.text} />
         ) : mine.isError ? (
-          <Text style={styles.error}>
-            Could not load your companies. Check your signal and try again.
-          </Text>
+          <>
+            <Text style={styles.error}>
+              Could not load your companies. Check your signal and try again.
+            </Text>
+            <TouchableOpacity
+              onPress={() => void mine.refetch()}
+              accessibilityRole="button"
+              testID="tachograph-retry"
+            >
+              <Text style={styles.link}>Try again</Text>
+            </TouchableOpacity>
+          </>
         ) : companies.length === 0 ? (
           <>
             <Text style={styles.body}>

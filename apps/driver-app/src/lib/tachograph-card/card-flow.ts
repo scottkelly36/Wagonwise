@@ -16,6 +16,10 @@ export interface CardSummary {
   readonly files: readonly FileLine[];
   readonly signedCount: number;
   readonly skippedCount: number;
+  /** Whether the card is a newer one, so the file holds both its first and second generation records. */
+  readonly secondGeneration: boolean;
+  /** Whether the card now shows today as its last download. */
+  readonly markedOnCard: boolean;
 }
 
 export type CardReadState =
@@ -97,7 +101,23 @@ export function summarise(result: DownloadResult): CardSummary {
     files,
     signedCount: files.filter((f) => f.signed).length,
     skippedCount: files.filter((f) => f.skipped).length,
+    secondGeneration: result.secondGeneration,
+    markedOnCard: result.markedOnCard,
   };
+}
+
+/**
+ * A log short enough to share: a whole card is over a thousand commands, so past `keep` lines it keeps the first and last halves and
+ * says how many it left out. The start shows how the reader and card introduced themselves; the end shows where it stopped.
+ */
+export function condenseLog(lines: readonly string[], keep = 240): readonly string[] {
+  if (lines.length <= keep) return lines;
+  const half = Math.floor(keep / 2);
+  return [
+    ...lines.slice(0, half),
+    `... ${lines.length - half * 2} lines left out ...`,
+    ...lines.slice(lines.length - half),
+  ];
 }
 
 /** Slows a reader down so progress can be watched. A real card is slow; a fake one is not. */
