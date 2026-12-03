@@ -39,7 +39,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
   reads the file (wording version 2), and iPhone shows no trial offer or sign-up link there (Apple 3.1).
 - **Review account (PR 463):** `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` on core give one password account a known sign-in code for Apple's reviewer; steps in `play-store-listing.md`.
   **Remove both and redeploy once Apple approves** (only a boot warning reminds you).
-- **Card reader, release 1.3.2 (`tachograph-card-reader.md`):** owner asked on 2026-12-03 for it on both stores. **Never run on an iPhone or read a real driver card:** try both on the internal-testing and TestFlight builds before promoting or sending for review.
+- **Card reader, release 1.3.2 (`tachograph-card-reader.md`):** for both stores. **Never run on an iPhone or read a real card:** try both on the test-track builds before drivers get it.
 - **Needs a person:** a trained person or solicitor to check the driving-hours rules (never compared with a real card analysis); a DPIA. **Known limits:** no bulk vehicle assignment; "any vehicle" ignores the assigned one;
   no typed registration for a replacement; per-vehicle domestic rules need the card's vehicles-used records.
 
