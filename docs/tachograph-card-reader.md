@@ -161,4 +161,6 @@ iOS drives a standard USB card reader itself (CryptoTokenKit), so there is no US
   has not been tried on an iPhone. A phone that cannot use it still shows the button, and says no reader was found.
 - **Test builds:** only App Store iPhone builds have been made so far. A phone test needs either that iPhone registered for internal
   builds (an Apple sign-in) or TestFlight, which needs the new version number.
-- **Before a release:** version 1.3.2 (new native code), on both stores.
+- **Release:** version 1.3.2 (new native code), on both stores. The owner asked for the release on 2026-12-03, before any iPhone or
+  real-card test: do both on the Play internal-testing and TestFlight builds, before promoting or sending for review. If the iPhone
+  cannot see the reader, hide the button on iPhone rather than ship one that cannot work.
