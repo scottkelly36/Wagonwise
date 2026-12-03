@@ -39,7 +39,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
   reads the file (wording version 2), and iPhone shows no trial offer or sign-up link there (Apple 3.1).
 - **Review account (PR 463):** `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE` on core give one password account a known sign-in code for Apple's reviewer; steps in `play-store-listing.md`.
   **Remove both and redeploy once Apple approves** (only a boot warning reminds you).
-- **Held:** branch `tachograph-usb-reader` needs main merged in after 1.3.1 (conflicts on `read-card.tsx`, `more.tsx`, `log.md`; keep the reader's screen).
+- **Card reader (branch `tachograph-usb-reader`, wanted on both stores; `tachograph-card-reader.md`):** real screen, both card generations. **Left:** iPhone part, a real-card test, 1.3.2.
 - **Needs a person:** a trained person or solicitor to check the driving-hours rules (never compared with a real card analysis); a DPIA. **Known limits:** no bulk vehicle assignment; "any vehicle" ignores the assigned one;
   no typed registration for a replacement; per-vehicle domestic rules need the card's vehicles-used records.
 

@@ -136,6 +136,9 @@ The curve identifiers in `certificate.ts` are from RFC 5480 and RFC 5639 as reme
 - **Left out of the second set:** the card's mutual-authentication certificate (`C100`), the `Card_Download` file's own bytes and the
   vehicle unit configuration file (`0540`, restricted). Check these against another tool's file from the same card.
 - **Not proved:** no real card has been read. The simulated card was written from the same reading of the text as the code.
-- **Found while doing this, not fixed here:** the server reads driving days from the first-generation records and only uses the
-  second-generation ones when the first are absent (`card-activity.ts`). A newer card keeps them separately, so days recorded in
-  newer tachographs may be missing from the portal, including for files uploaded from other tools.
+- **To check on the real card, not yet known either way:** the server reads driving days from the first-generation records and uses
+  the second-generation ones only when the first are absent (`card-activity.ts`). The two are separate on the card, and no wording was
+  found saying whether newer tachographs keep both complete. Compare the `0504` records tagged `00` and `02` in the real card's file:
+  if `02` has days or driving that `00` lacks, the portal is missing them (for files from other tools too) and the server needs fixing.
+- **Comparing with another tool:** each download writes its own date to the card, so the `050E` bytes will differ between the two
+  files. That is expected.
