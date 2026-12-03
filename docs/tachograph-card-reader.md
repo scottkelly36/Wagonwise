@@ -151,10 +151,12 @@ iOS drives a standard USB card reader itself (CryptoTokenKit), so there is no US
 `phone-reader.ts` picks whichever reader the build has. The download code is the same. **It compiles** (EAS iOS simulator build
 `a72b5ccd`, 2026-12-03); it has not run on a phone, and a simulator build says nothing about signing.
 
-- **Permission:** `com.apple.security.smartcard` is asked for (`app.config.ts`). Apple's page for `TKSmartCardSlotManager` says it is
-  required; its page for the entitlement lists macOS only, and developers' reports for iPhone differ. **Unknown until a phone:**
-  whether a device build can be signed with it, whether iOS then lists the reader, and whether App Store review accepts it. If it
-  does not, the log says which: "no smart-card slot manager" or "lists no reader".
+- **Permission:** `com.apple.security.smartcard` is asked for (`app.config.ts`) but **the signed app does not have it**. Signing check
+  2026-12-03 (EAS `1dc1a0d3`, App Store build 7 of 1.3.1, not uploaded to Apple): the build finished, but the entitlements in the
+  signed app do not include it and the provisioning profile does not list it. So the line does not block a build and does nothing.
+  Apple's page for `TKSmartCardSlotManager` says it is required; its page for the entitlement lists macOS only, and developers'
+  reports for iPhone differ. **Unknown until a phone:** whether iOS lists the reader without it. If it does not, the log says which:
+  "no smart-card slot manager" or "lists no reader". Remove the line once a phone shows it is not needed.
 - **Which iPhones:** iOS 16.4 or later (the app's minimum) with USB-C, reportedly iPhone 15 onwards. Not tried. The owner's reader
   has not been tried on an iPhone. A phone that cannot use it still shows the button, and says no reader was found.
 - **Test builds:** only App Store iPhone builds have been made so far. A phone test needs either that iPhone registered for internal
