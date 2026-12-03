@@ -131,8 +131,8 @@ The curve identifiers in `certificate.ts` are from RFC 5480 and RFC 5639 as reme
   against the length the card's own counters give, so a short read cannot pass.
 - **Writing to the card:** after everything has been read, today's date is written to `Card_Download` in each application, as the
   download protocol requires of any download tool. Step 1 did not do this. A failed read writes nothing; a refused write still gives
-  the file and tells the driver. **Open for the owner:** a driver with no company keeps the file on the phone, yet the card then shows
-  a download, which an employer reading the card could take to mean theirs is not due.
+  the file and tells the driver. **Owner's decision (2026-12-03): always write it**, knowing that a driver with no company keeps the
+  file on the phone, yet the card then shows a download, which an employer reading the card could take to mean theirs is not due.
 - **Left out of the second set:** the card's mutual-authentication certificate (`C100`), the `Card_Download` file's own bytes and the
   vehicle unit configuration file (`0540`, restricted). Check these against another tool's file from the same card.
 - **Not proved:** no real card has been read. The simulated card was written from the same reading of the text as the code.
