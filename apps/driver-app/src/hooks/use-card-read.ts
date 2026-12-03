@@ -11,7 +11,7 @@ import { CardError, cardErrorText } from '../lib/tachograph-card/errors';
 import type { CardReader } from '../lib/tachograph-card/reader';
 import type { Scenario } from '../lib/tachograph-card/scenarios';
 import { SimulatedCard } from '../lib/tachograph-card/simulated-card';
-import { createUsbReaderProvider, usbReaderNative } from '../lib/tachograph-card/usb-reader';
+import { openPhoneReader } from '../lib/tachograph-card/phone-reader';
 
 /** Pause before each command so the progress can be watched; a real card is slow too. */
 export const DEFAULT_STEP_DELAY_MS = 25;
@@ -25,24 +25,18 @@ export interface CardDownload {
   readonly fileName: string;
 }
 
-/** Opens the phone's USB card reader, telling `log` what happened. The default uses the native module; a test passes its own. */
-export type OpenUsbReader = (log: (line: string) => void) => Promise<CardReader>;
-
-const openUsbReader: OpenUsbReader = async (log) => {
-  const native = usbReaderNative();
-  if (native === null) throw new CardError('no_reader', 'this build has no USB reader support');
-  return createUsbReaderProvider(native, log).open();
-};
+/** Opens the card reader plugged into the phone, telling `log` what happened. The default uses the native module; a test passes its own. */
+export type OpenReader = (log: (line: string) => void) => Promise<CardReader>;
 
 /**
  * Runs a read of a card for the test screen and says where it has got to: of a pretend card (nothing real is read and nothing leaves
- * the phone), or of a real one in a USB reader plugged into the phone. A read keeps the file it made, for the driver to upload or share if
+ * the phone), or of a real one in a card reader plugged into the phone. A read keeps the file it made, for the driver to upload or share if
  * they choose (a pretend one is named PRETEND_, so the upload can be tried without a card); a real read also keeps a log of what the
  * reader and card said (never what is on the card). Neither goes anywhere by itself.
  */
 export function useCardRead(
   stepDelayMs: number = DEFAULT_STEP_DELAY_MS,
-  openUsb: OpenUsbReader = openUsbReader,
+  openReader: OpenReader = openPhoneReader,
 ) {
   const [state, dispatch] = useReducer(cardReadReducer, { status: 'idle' });
   const [log, setLog] = useState<readonly string[]>([]);
@@ -108,7 +102,7 @@ export function useCardRead(
     [run, stepDelayMs],
   );
 
-  const startReal = useCallback(() => run((note) => openUsb(note), ''), [run, openUsb]);
+  const startReal = useCallback(() => run((note) => openReader(note), ''), [run, openReader]);
 
   const cancel = useCallback(() => controller.current?.abort(), []);
   const reset = useCallback(() => {

@@ -47,6 +47,9 @@ const config: ExpoConfig = {
     // The app only uses the encryption built into iOS (HTTPS), which is exempt, so each TestFlight build is not held up
     // asking the export-compliance question.
     config: { usesNonExemptEncryption: false },
+    // The plug-in tachograph card reader: Apple's documentation says an app needs this to be given the smart-card reader slots
+    // (docs/tachograph-card-reader.md; not yet tried on a phone).
+    entitlements: { 'com.apple.security.smartcard': true },
   },
   android: {
     package: 'com.wagonwise.driverapp',

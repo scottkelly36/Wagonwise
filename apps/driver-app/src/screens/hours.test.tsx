@@ -10,8 +10,8 @@ jest.mock('react-native-safe-area-context', () => {
 });
 jest.mock('../lib/pick-card-file', () => ({ canPickFiles: () => true, pickCardFile: jest.fn() }));
 const mockReader = { supported: true };
-jest.mock('../lib/tachograph-card/usb-reader', () => ({
-  usbReaderSupported: () => mockReader.supported,
+jest.mock('../lib/tachograph-card/phone-reader', () => ({
+  cardReaderSupported: () => mockReader.supported,
 }));
 const mockMine = {
   current: { data: [] as unknown[], isSuccess: true },

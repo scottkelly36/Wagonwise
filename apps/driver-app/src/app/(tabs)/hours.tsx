@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMyTachograph } from '../../api/use-tachograph';
 import { Icon } from '../../components/ui/icon';
 import { canPickFiles } from '../../lib/pick-card-file';
-import { usbReaderSupported } from '../../lib/tachograph-card/usb-reader';
+import { cardReaderSupported } from '../../lib/tachograph-card/phone-reader';
 import { INTERVAL_TEXT, statusText } from '../../lib/tachograph-send';
 import { useThemeColors, type ThemeColors } from '../../theme/colors';
 import { cardStyle } from '../../theme/tokens';
@@ -22,7 +22,7 @@ export default function HoursScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const companies = mine.data ?? [];
   // A card reader needs native code, so only offer it where this build and phone have it.
-  const canReadCard = usbReaderSupported();
+  const canReadCard = cardReaderSupported();
   const now = new Date();
 
   return (
