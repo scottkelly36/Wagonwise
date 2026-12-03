@@ -109,6 +109,10 @@ const config: ExpoConfig = {
           enableProguardInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
         },
+        // Apple asks for the iOS 27 SDK from April 2027 (ITMS-90725), and an app built with it only starts on iOS 27 if it
+        // uses the scene life cycle, which SDK 57 turns on here. Goes with the pinned Xcode 27 image in eas.json: remove
+        // neither alone. Not needed from SDK 58.
+        ios: { enableSceneSupport: true },
       },
     ],
     [
