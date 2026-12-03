@@ -101,8 +101,9 @@ A genuine test driver card is not something I know a source for; a real driver c
   - **Order on the day, safest first:** the reader with no card in it (expect "No card in the reader"; the log shows permission, the descriptor and
     the slot status), then an old expired chip card (expect a plain-words error; it tests power-on and the protocol), then the real card.
   - **Installing:** an internal build is signed with a different key from the store app, so uninstall the store app first and sign in again.
-  - **Over-the-air fixes to this build:** publish from this branch (not main) with `EXPO_PUBLIC_CARD_SIMULATOR=true` in the environment of
-    `eas update --channel preview`: `eas.json`'s `build.preview.env` applies to builds only, and without it More loses the screen.
+  - **Over-the-air fixes to this build** (test builds only; drivers are on `production`): from this branch, in `apps/driver-app`,
+    `eas update --channel preview --environment preview --platform android --message "..."`. Only while the native code is unchanged
+    since the build (`modules/`, `package.json`, `app.config.ts`' Android settings). Last sent 2026-12-03 (newer cards).
   - **Power on:** the reader is asked to pick the voltage; if it cannot, each voltage it supports is tried, lowest first.
 - Step 3: showing what is in the file (the period it covers first; days of activity only after it matches a real download), labelled as
   from the card file and not the legal record.
@@ -142,3 +143,20 @@ The curve identifiers in `certificate.ts` are from RFC 5480 and RFC 5639 as reme
   if `02` has days or driving that `00` lacks, the portal is missing them (for files from other tools too) and the server needs fixing.
 - **Comparing with another tool:** each download writes its own date to the card, so the `050E` bytes will differ between the two
   files. That is expected.
+
+## 2026-12-03: iPhone
+
+iOS drives a standard USB card reader itself (CryptoTokenKit), so there is no USB or reader protocol on this side:
+`modules/usb-card-reader/ios` passes card commands and answers through, `lib/tachograph-card/ios-reader.ts` adapts it, and
+`phone-reader.ts` picks whichever reader the build has. The download code is the same. **It compiles** (EAS iOS simulator build
+`a72b5ccd`, 2026-12-03); it has not run on a phone, and a simulator build says nothing about signing.
+
+- **Permission:** `com.apple.security.smartcard` is asked for (`app.config.ts`). Apple's page for `TKSmartCardSlotManager` says it is
+  required; its page for the entitlement lists macOS only, and developers' reports for iPhone differ. **Unknown until a phone:**
+  whether a device build can be signed with it, whether iOS then lists the reader, and whether App Store review accepts it. If it
+  does not, the log says which: "no smart-card slot manager" or "lists no reader".
+- **Which iPhones:** iOS 16.4 or later (the app's minimum) with USB-C, reportedly iPhone 15 onwards. Not tried. The owner's reader
+  has not been tried on an iPhone. A phone that cannot use it still shows the button, and says no reader was found.
+- **Test builds:** only App Store iPhone builds have been made so far. A phone test needs either that iPhone registered for internal
+  builds (an Apple sign-in) or TestFlight, which needs the new version number.
+- **Before a release:** version 1.3.2 (new native code), on both stores.
