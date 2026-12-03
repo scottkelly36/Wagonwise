@@ -9,6 +9,10 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View };
 });
 jest.mock('../lib/pick-card-file', () => ({ canPickFiles: () => true, pickCardFile: jest.fn() }));
+const mockReader = { supported: true };
+jest.mock('../lib/tachograph-card/usb-reader', () => ({
+  usbReaderSupported: () => mockReader.supported,
+}));
 const mockMine = {
   current: { data: [] as unknown[], isSuccess: true },
 };
@@ -19,6 +23,7 @@ jest.setTimeout(30_000);
 beforeEach(() => {
   jest.clearAllMocks();
   mockMine.current = { data: [], isSuccess: true };
+  mockReader.supported = true;
 });
 
 describe('Hours tab', () => {
@@ -52,9 +57,16 @@ describe('Hours tab', () => {
     );
   });
 
-  it('offers the card reader in a test build', async () => {
+  it('offers the card reader where the phone has it', async () => {
     await render(<HoursScreen />);
     await fireEvent.press(screen.getByTestId('read-card-button'));
     expect(mockPush).toHaveBeenCalledWith('/read-card');
+  });
+
+  it('does not offer the card reader where the phone cannot use one', async () => {
+    mockReader.supported = false;
+    await render(<HoursScreen />);
+    expect(screen.queryByTestId('read-card-button')).toBeNull();
+    expect(screen.getByTestId('tachograph-button')).toBeTruthy();
   });
 });

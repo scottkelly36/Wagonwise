@@ -84,6 +84,18 @@ export function CheckRules({ companyId, canChange }: { companyId: string; canCha
             can&apos;t be sent out until you mark the defect fixed on the Defects page.
           </label>
           <label className="block mt-16">
+            <input
+              type="checkbox"
+              checked={current.driversPickAnyVehicle}
+              disabled={!canChange || save.isPending}
+              onChange={(e) => change({ ...current, driversPickAnyVehicle: e.target.checked })}
+            />{' '}
+            <strong>Drivers may check any vehicle.</strong> For a yard where drivers take whatever
+            lorry is free. Off, a driver with no job checks the regular vehicle you give them on the
+            Drivers page (or a temporary cover), or your only vehicle if you have just one, so the
+            check is always on the vehicle you meant.
+          </label>
+          <label className="block mt-16">
             <strong>Keep check records for</strong>{' '}
             <select
               value={current.retentionMonths}

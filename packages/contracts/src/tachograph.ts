@@ -9,8 +9,9 @@ import { z } from 'zod';
  * for 12 months. They are named here so there is one place to change them.
  */
 
-/** The wording version a driver agreed to when sending a file; bumped when the notice in the app changes. */
-export const TACHOGRAPH_WORDING_VERSION = 1;
+/** The wording version a driver agreed to when sending a file; bumped when the notice in the app changes.
+ * 2 (2026-11-30): it says WagonWise reads the file; 1 said it did not open it. */
+export const TACHOGRAPH_WORDING_VERSION = 2;
 
 export const tachographKindSchema = z.enum(['driver_card', 'vehicle_unit']);
 export type TachographKind = z.infer<typeof tachographKindSchema>;
@@ -71,6 +72,12 @@ export function downloadStatus(
 }
 
 export const tachographCompanyParamsSchema = z.object({ companyId: z.string().min(1) });
+/** `GET /staff/tachograph/companies/:companyId/history/:kind/:subjectId`: every file held for one driver card or one vehicle unit. */
+export const tachographHistoryParamsSchema = z.object({
+  companyId: z.string().min(1),
+  kind: tachographKindSchema,
+  subjectId: z.string().min(1),
+});
 export const tachographFileParamsSchema = z.object({
   companyId: z.string().min(1),
   fileId: z.uuid(),
@@ -127,6 +134,31 @@ export type SendMyTachographFileRequest = z.infer<typeof sendMyTachographFileReq
 /** The answer to either upload. `duplicate` is true when the firm already held exactly this file, which is then left as it was. */
 export const tachographStoredSchema = z.object({ duplicate: z.boolean() });
 
+/** What a driver card file says about its card, read from the file when it was received. From the card file, not the legal record: a
+ *  file that did not read has none. */
+export const tachographCardInfoSchema = z.object({
+  cardNumber: z.string(),
+  /** As printed on the card: first names then surname. */
+  holderName: z.string(),
+  /** The day the card runs out. */
+  expiresOn: isoDateSchema,
+  /** Which generations of the card the file holds: `1`, `2` or `1,2`. */
+  generations: z.enum(['1', '2', '1,2']),
+});
+export type TachographCardInfo = z.infer<typeof tachographCardInfoSchema>;
+
+/** What a driver card file says about the activity on it, read from the file when it was received: the period it holds records for and
+ *  the days in it the card was in use for driving, work or availability. From the card file, not the legal record. */
+export const tachographActivityInfoSchema = z.object({
+  /** The first day the file holds records for. */
+  from: isoDateSchema,
+  /** The last day the file holds records for. */
+  to: isoDateSchema,
+  /** Days in that period with driving, work or availability recorded with the card in a tachograph. */
+  workDays: z.number().int().min(0),
+});
+export type TachographActivityInfo = z.infer<typeof tachographActivityInfoSchema>;
+
 /** One file as the portal lists it (the bytes are fetched separately). */
 export const tachographFileRowSchema = z.object({
   id: z.string(),
@@ -139,6 +171,8 @@ export const tachographFileRowSchema = z.object({
   receivedAt: z.iso.datetime(),
   /** Whether it came from the driver app or was uploaded by the office. */
   source: z.enum(['driver_app', 'office']),
+  card: tachographCardInfoSchema.optional(),
+  activity: tachographActivityInfoSchema.optional(),
 });
 export type TachographFileRow = z.infer<typeof tachographFileRowSchema>;
 
@@ -149,6 +183,147 @@ export const tachographFilesResponseSchema = z.object({
   recent: z.array(tachographFileRowSchema),
 });
 export type TachographFilesResponse = z.infer<typeof tachographFilesResponseSchema>;
+
+/** Every file held for one driver card or one vehicle unit, newest download first. */
+export const tachographHistoryResponseSchema = z.object({
+  files: z.array(tachographFileRowSchema),
+});
+export type TachographHistoryResponse = z.infer<typeof tachographHistoryResponseSchema>;
+
+/** The most days one request for a driver's activity covers. */
+export const MAX_ACTIVITY_DAYS = 62;
+
+const validDay = (isoDate: string): boolean => {
+  const at = Date.parse(`${isoDate}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === isoDate;
+};
+
+/** `GET /staff/tachograph/companies/:companyId/activity/:driverId?from=&to=`. */
+export const tachographActivityParamsSchema = z.object({
+  companyId: z.string().min(1),
+  driverId: z.string().min(1),
+});
+export const tachographActivityQuerySchema = z
+  .object({ from: isoDateSchema, to: isoDateSchema })
+  .refine(
+    (q) =>
+      validDay(q.from) &&
+      validDay(q.to) &&
+      q.from <= q.to &&
+      (Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`)) / DAY_MS <
+        MAX_ACTIVITY_DAYS,
+    { message: `from and to are days, from not after to, at most ${MAX_ACTIVITY_DAYS} days` },
+  );
+export type TachographActivityQuery = z.infer<typeof tachographActivityQuerySchema>;
+
+export const tachographActivityStateSchema = z.enum([
+  'drive',
+  'work',
+  'available',
+  'rest',
+  'unknown',
+]);
+export type TachographActivityState = z.infer<typeof tachographActivityStateSchema>;
+
+/** A stretch of one day, in minutes from midnight UTC. `manual`: the card was out and the driver entered it by hand. */
+export const tachographDaySegmentSchema = z.object({
+  from: z.number().int().min(0).max(1440),
+  to: z.number().int().min(0).max(1440),
+  state: tachographActivityStateSchema,
+  manual: z.boolean(),
+  /** For a stretch of driving: the limits it is past. Left out when none. */
+  exceeds: z.array(z.enum(['continuous_driving', 'daily_driving'])).optional(),
+});
+export type TachographDaySegment = z.infer<typeof tachographDaySegmentSchema>;
+
+/** One day of a driver card, read from the card files held. `segments` is null for a day whose times did not read cleanly. From the card
+ *  file, not the legal record. */
+export const tachographActivityDaySchema = z.object({
+  date: isoDateSchema,
+  distanceKm: z.number().int().min(0),
+  /** The file the day was read from, and the card number in it when that read. */
+  fileId: z.string(),
+  cardNumber: z.string().optional(),
+  segments: z.array(tachographDaySegmentSchema).nullable(),
+});
+export type TachographActivityDay = z.infer<typeof tachographActivityDaySchema>;
+/** One possible infringement of a driving limit, worked out from the card files: not the legal record, and not a finding that anyone broke
+ *  a rule. `date` and `minute` are where driving went past the limit (for a week, the Monday). */
+export const tachographFindingSchema = z.object({
+  kind: z.enum([
+    'continuous_driving',
+    'daily_driving',
+    'weekly_driving',
+    'fortnightly_driving',
+    'daily_rest',
+    'reduced_daily_rests',
+    'weekly_rest',
+    'domestic_daily_driving',
+    'domestic_duty',
+  ]),
+  date: isoDateSchema,
+  minute: z.number().int().min(0).max(1439),
+  /**
+   * The driving in the stretch without a break, between daily rests, in the week, or in the two weeks. For the rest kinds: the longest
+   * rest that could be seen (`daily_rest`), the time seen since the last weekly rest ended (`weekly_rest`), or how many reduced daily
+   * rests there have been, a count and not minutes (`reduced_daily_rests`). For the GB domestic kinds: the driving
+   * (`domestic_daily_driving`) or the time on duty (`domestic_duty`) in the working day.
+   */
+  minutes: z.number().int().min(0),
+  limitMinutes: z.number().int().min(0),
+});
+export type TachographFinding = z.infer<typeof tachographFindingSchema>;
+
+/** The driving the card files hold for one fixed week (Monday to Sunday, UTC). */
+export const tachographWeekSchema = z.object({
+  weekStart: isoDateSchema,
+  drivingMinutes: z.number().int().min(0),
+  daysWithRecords: z.number().int().min(0).max(7),
+});
+export type TachographWeek = z.infer<typeof tachographWeekSchema>;
+
+/**
+ * Which drivers' hours rules a driver's card is checked against: the assimilated EU rules (most goods vehicles over 3.5 tonnes, the
+ * default), the GB domestic rules for goods vehicles, or the domestic rules for a goods vehicle of 3.5 tonnes or under on the kinds of
+ * work that are not held to the duty limit (inspection, repair, maintenance, installation, commercial travelling and so on).
+ */
+export const tachographRuleSetSchema = z.enum([
+  'assimilated',
+  'gb_domestic',
+  'gb_domestic_light_goods',
+]);
+export type TachographRuleSet = z.infer<typeof tachographRuleSetSchema>;
+
+/** `PUT /staff/tachograph/companies/:companyId/drivers/:driverId/rules`. */
+export const tachographDriverRulesRequestSchema = z.object({ ruleSet: tachographRuleSetSchema });
+export type TachographDriverRulesRequest = z.infer<typeof tachographDriverRulesRequestSchema>;
+export const tachographDriverRulesResponseSchema = tachographDriverRulesRequestSchema;
+export type TachographDriverRulesResponse = TachographDriverRulesRequest;
+
+/**
+ * For a driver on the GB domestic rules: how the working days that start in the days asked for were dealt with. A result with no findings
+ * can mean nothing was judged: `notJudged` working days have a start that is not known, so they were not checked at all, and `exempt`
+ * ones fall in a week with no day certainly over 4 hours of driving.
+ */
+export const tachographWorkingDaysSchema = z.object({
+  judged: z.number().int().min(0),
+  exempt: z.number().int().min(0),
+  notJudged: z.number().int().min(0),
+});
+export type TachographWorkingDays = z.infer<typeof tachographWorkingDaysSchema>;
+
+export const tachographActivityResponseSchema = z.object({
+  /** The rules the findings were worked out against, the driver's setting. */
+  ruleSet: tachographRuleSetSchema.default('assimilated'),
+  /** Oldest day first; only days a file holds a record for. */
+  days: z.array(tachographActivityDaySchema),
+  /** Possible infringements starting in these days, and weeks and fortnights that touch them. Empty means none were found, not that none occurred. */
+  findings: z.array(tachographFindingSchema),
+  weeks: z.array(tachographWeekSchema),
+  /** Only for the GB domestic rules. */
+  workingDays: tachographWorkingDaysSchema.optional(),
+});
+export type TachographActivityResponse = z.infer<typeof tachographActivityResponseSchema>;
 
 /** `GET /staff/tachograph/companies/:companyId/files/:fileId`: the file exactly as it was received, base64 over JSON. */
 export const tachographFileDownloadSchema = z.object({

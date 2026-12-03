@@ -253,6 +253,7 @@ export function composeCore(
           : (subject, text) => identity.sendEmail(config.alertEmail as string, subject, text),
     }),
     passwordSignIn: config.driverPasswordSignIn,
+    reviewAccount: config.reviewAccount,
     googleClientIds: config.googleOauthClientIds,
     appleClientIds: config.appleClientIds,
     platformStaff: { isPlatformStaff },
@@ -977,6 +978,23 @@ export function composeCore(
               name: vehicle.name,
             };
       },
+      // The vehicles of every company the driver is an active member of, read in the driver's own request scope (migration 0114
+      // lets a driver see them).
+      companyVehicles: async (driverId) => {
+        const identifier = await identity.getDriverIdentifier(driverId);
+        if (identifier === null) return [];
+        const companies = await fleet.activeCompaniesOfDriver(driverId, identifier);
+        const perCompany = await Promise.all(
+          companies.map(async (c) =>
+            (await fleet.listCompanyVehicles(c.id)).map((v) => ({
+              id: makeId<'FleetVehicleId'>(v.id),
+              companyId: makeId<'CompanyId'>(c.id),
+              name: v.name,
+            })),
+          ),
+        );
+        return perCompany.flat();
+      },
     },
     membership: {
       isActiveDriverOfCompany: (driverId, companyId) =>
@@ -1022,6 +1040,12 @@ export function composeCore(
       if (expired > 0) app.log.info({ expired }, 'expired hazards');
     },
   });
+  // Said at every start while it is on, so it is not left on by mistake (it is a known sign-in code for one account).
+  if (config.reviewAccount !== undefined) {
+    app.log.warn(
+      'REVIEW_ACCOUNT_EMAIL is set: that account signs in with a known code. Remove REVIEW_ACCOUNT_EMAIL and REVIEW_ACCOUNT_CODE once the app store review is over.',
+    );
+  }
   app.log.info({ enabled: traffic.enabled }, 'live traffic (TomTom)');
   if (weather.enabled) {
     // First fetch now, so warnings are there soon after a restart rather than after one interval.

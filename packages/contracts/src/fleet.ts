@@ -95,6 +95,10 @@ export const driverLinkSchema = z.object({
   status: driverLinkStatusSchema,
   createdAt: z.iso.datetime(),
   decidedAt: z.iso.datetime().optional(),
+  /** The vehicle the company gave this driver as their regular one, and a temporary replacement with its last day (UK). */
+  usualVehicleId: z.string().optional(),
+  coverVehicleId: z.string().optional(),
+  coverUntil: z.string().optional(),
 });
 export type DriverLinkDto = z.infer<typeof driverLinkSchema>;
 
@@ -102,6 +106,16 @@ export const listDriverLinksResponseSchema = z.object({
   links: z.array(driverLinkSchema),
 });
 export type ListDriverLinksResponse = z.infer<typeof listDriverLinksResponseSchema>;
+
+/**
+ * `PUT /staff/fleet/driver-links/:id/vehicle`: the vehicle a driver takes out when they have no job. Both are set together:
+ * their regular vehicle (`null` for none) and a replacement with its last day (`null` for none). The vehicles must be the company's.
+ */
+export const assignDriverVehicleRequestSchema = z.object({
+  usualVehicleId: z.string().min(1).nullable(),
+  cover: z.object({ vehicleId: z.string().min(1), until: z.string().min(1) }).nullable(),
+});
+export type AssignDriverVehicleRequest = z.infer<typeof assignDriverVehicleRequestSchema>;
 
 /** The company gives a driver a label. Empty clears it; over 60 characters is refused. */
 export const setDriverLinkLabelRequestSchema = z.object({

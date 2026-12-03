@@ -32,6 +32,14 @@ export interface DriverVehicle {
     readonly companyId: CompanyId;
     readonly name: string;
   } | null>;
+  /** Every vehicle of the companies the driver is an active member of: what a driver with no job can check. */
+  companyVehicles(driverId: DriverId): Promise<
+    readonly {
+      readonly id: VehicleId;
+      readonly companyId: CompanyId;
+      readonly name: string;
+    }[]
+  >;
 }
 
 /** Whether a driver belongs to a company: an active link, not an invitation. Supplied over `fleet`. */

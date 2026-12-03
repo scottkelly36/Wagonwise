@@ -1,10 +1,13 @@
 import {
+  DEFAULT_RULE_SET,
   DEFAULT_SETTINGS,
   type CompanyId,
   type DriverId,
+  type FileKind,
   type FileSummary,
   type FirmSettings,
   type NewFile,
+  type RuleSet,
   type StaffId,
   type StoredFile,
 } from '../../domain/tachograph.js';
@@ -12,6 +15,7 @@ import type {
   CompanyRoster,
   DriverCompanies,
   DriverPusher,
+  DriverRulesRepository,
   FileRepository,
   Mailer,
   ReminderClaim,
@@ -29,6 +33,25 @@ export class InMemorySettings implements SettingsRepository {
 
   set(companyId: CompanyId, settings: FirmSettings, _by: StaffId, _at: Date): Promise<void> {
     this.byCompany.set(companyId, settings);
+    return Promise.resolve();
+  }
+}
+
+export class InMemoryDriverRules implements DriverRulesRepository {
+  readonly byDriver = new Map<string, RuleSet>();
+
+  get(companyId: CompanyId, driverId: DriverId): Promise<RuleSet> {
+    return Promise.resolve(this.byDriver.get(`${companyId}|${driverId}`) ?? DEFAULT_RULE_SET);
+  }
+
+  set(
+    companyId: CompanyId,
+    driverId: DriverId,
+    ruleSet: RuleSet,
+    _by: StaffId,
+    _at: Date,
+  ): Promise<void> {
+    this.byDriver.set(`${companyId}|${driverId}`, ruleSet);
     return Promise.resolve();
   }
 }
@@ -56,6 +79,8 @@ export class InMemoryFiles implements FileRepository {
       downloadedOn: f.downloadedOn,
       receivedAt: f.receivedAt,
       source: f.uploadedByDriverId === undefined ? 'office' : 'driver_app',
+      card: f.card,
+      activity: f.activity,
     };
   }
 
@@ -87,6 +112,40 @@ export class InMemoryFiles implements FileRepository {
         .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())
         .slice(0, limit)
         .map((f) => this.summary(f)),
+    );
+  }
+
+  forSubject(
+    companyId: CompanyId,
+    kind: FileKind,
+    subjectId: string,
+    limit: number,
+  ): Promise<FileSummary[]> {
+    return Promise.resolve(
+      this.forCompany(companyId)
+        .filter((f) => f.kind === kind && (f.driverId ?? f.vehicleId) === subjectId)
+        .slice(0, limit)
+        .map((f) => this.summary(f)),
+    );
+  }
+
+  cardFilesFor(
+    companyId: CompanyId,
+    driverId: DriverId,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<StoredFile[]> {
+    return Promise.resolve(
+      this.forCompany(companyId)
+        .filter(
+          (f) =>
+            f.kind === 'driver_card' &&
+            f.driverId === driverId &&
+            (f.activity === undefined || (f.activity.from <= to && f.activity.to >= from)),
+        )
+        .slice(0, limit)
+        .map((f) => ({ summary: this.summary(f), data: f.data, sha256: f.sha256 })),
     );
   }
 

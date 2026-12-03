@@ -6,26 +6,31 @@ import {
   MAX_TACHOGRAPH_FILE_BYTES,
   MAX_RETENTION_MONTHS,
   MIN_RETENTION_MONTHS,
+  type TachographCardInfo,
   type TachographFileRow,
   type TachographKind,
   type TachographSettingsDto,
 } from '@wagonwise/contracts/tachograph';
 import type { DriverLinkDto } from '@wagonwise/contracts/fleet';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import * as fleetApi from '../../api/fleet';
 import * as tachographApi from '../../api/tachograph';
 import { Badge, type BadgeTone } from '../../components/Badge';
 import { CompanySelect } from '../../components/CompanySelect';
 import { DataTable, type Column } from '../../components/DataTable';
-import { useConfirm, useNotify } from '../../components/feedback-context';
+import { useNotify } from '../../components/feedback-context';
 import { driverDisplayName } from '../../lib/driver-name';
 import { ownDriverState } from '../../lib/own-driver';
 import { ukToday } from '../../lib/money';
 import {
-  base64ToBlob,
+  activityText,
+  dayText,
   dueText,
   fileToBase64,
+  cardFlagCounts,
+  cardFlagText,
   needsAction,
   sizeText,
   STATE_LABELS,
@@ -36,6 +41,7 @@ import { holds, isPlatform } from '../../state/access';
 import { useStaffAuthStore } from '../../state/staff-auth-store';
 import { useWorkingCompany } from '../../state/working-company-store';
 import { staffErrorMessage } from '../staff/messages';
+import { FILES_KEY, HISTORY_KEY, useTachographFileActions } from './tachograph-file-actions';
 
 const TONES: Record<TrackerRow['status']['state'], BadgeTone> = {
   overdue: 'danger',
@@ -47,15 +53,6 @@ const KIND_LABELS: Record<TachographKind, string> = {
   driver_card: 'Driver card',
   vehicle_unit: 'Vehicle unit',
 };
-
-function dayText(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
 /**
  * Tachograph downloads: a copy of each driver card and vehicle unit download, kept as received, and a tracker of when the next one is
@@ -72,9 +69,8 @@ export function Tachograph() {
   const companyId = everyCompany ? selectedCompanyId || undefined : me?.companyId;
   const queryClient = useQueryClient();
   const notify = useNotify();
-  const ask = useConfirm();
 
-  const filesKey = ['tachograph-files', companyId] as const;
+  const filesKey = [FILES_KEY, companyId] as const;
   const files = useQuery({
     queryKey: filesKey,
     queryFn: () =>
@@ -118,35 +114,7 @@ export function Tachograph() {
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
   };
 
-  const save = (file: TachographFileRow) =>
-    withAccessToken((token) =>
-      tachographApi.getTachographFile(token, companyId as string, file.id),
-    ).then((got) => {
-      const url = URL.createObjectURL(base64ToBlob(got.dataBase64));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = got.fileName;
-      link.click();
-      URL.revokeObjectURL(url);
-    });
-  const download = useMutation({ mutationFn: save });
-  const remove = useMutation({
-    mutationFn: (file: TachographFileRow) =>
-      withAccessToken((token) =>
-        tachographApi.deleteTachographFile(token, companyId as string, file.id),
-      ),
-    onSuccess: () => {
-      notify('File deleted');
-      void queryClient.invalidateQueries({ queryKey: filesKey });
-    },
-  });
-  const confirmRemove = (file: TachographFileRow) =>
-    void ask({
-      message: `Delete ${file.fileName}? You may need to produce this record for 12 months, and it cannot be got back.`,
-      confirmLabel: 'Delete file',
-    }).then((ok) => {
-      if (ok) remove.mutate(file);
-    });
+  const { download, remove, confirmRemove } = useTachographFileActions(companyId);
 
   if (!canManage) {
     return (
@@ -164,7 +132,37 @@ export function Tachograph() {
       sortValue: (r) => r.name,
       cell: (r) => (
         <>
-          {r.name} <span className="text-muted">({KIND_LABELS[r.kind].toLowerCase()})</span>
+          <Link to={`/fleet/tachograph/${r.kind}/${encodeURIComponent(r.subjectId)}`}>
+            {r.name}
+          </Link>{' '}
+          <span className="text-muted">({KIND_LABELS[r.kind].toLowerCase()})</span>
+          {r.activity !== undefined && (
+            <div className="text-muted" data-testid={`activity-${r.subjectId}`}>
+              Records in the file: {activityText(r.activity)}
+            </div>
+          )}
+          {r.card !== undefined && (
+            <div className="text-muted" data-testid={`card-${r.subjectId}`}>
+              Card in the file: {r.card.holderName}, {r.card.cardNumber}, runs out{' '}
+              {dayText(r.card.expiresOn)}
+              {r.cardFlags.map((flag) => (
+                <div key={flag}>
+                  <Badge
+                    tone={
+                      flag === 'expires_soon'
+                        ? 'warning'
+                        : flag === 'expired'
+                          ? 'danger'
+                          : 'warning'
+                    }
+                    icon="warning"
+                  >
+                    {cardFlagText(flag, r.card as TachographCardInfo, today)}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       ),
     },
@@ -224,7 +222,21 @@ export function Tachograph() {
   ];
 
   const recentColumns: Column<TachographFileRow>[] = [
-    { key: 'name', header: 'For', sortValue: nameOf, cell: nameOf },
+    {
+      key: 'name',
+      header: 'For',
+      sortValue: nameOf,
+      cell: (f) => {
+        const subjectId = f.kind === 'driver_card' ? f.driverId : f.vehicleId;
+        return subjectId === undefined ? (
+          nameOf(f)
+        ) : (
+          <Link to={`/fleet/tachograph/${f.kind}/${encodeURIComponent(subjectId)}`}>
+            {nameOf(f)}
+          </Link>
+        );
+      },
+    },
     {
       key: 'file',
       header: 'File',
@@ -240,6 +252,12 @@ export function Tachograph() {
       header: 'Downloaded',
       sortValue: (f) => f.downloadedOn,
       cell: (f) => dayText(f.downloadedOn),
+    },
+    {
+      key: 'covers',
+      header: 'Records in the file',
+      sortValue: (f) => f.activity?.to ?? '',
+      cell: (f) => (f.activity === undefined ? '—' : activityText(f.activity)),
     },
     {
       key: 'from',
@@ -266,6 +284,7 @@ export function Tachograph() {
   ];
 
   const needing = needsAction(rows);
+  const cardCounts = cardFlagCounts(rows);
 
   return (
     <div>
@@ -279,9 +298,13 @@ export function Tachograph() {
         tool.
       </p>
       <p className="text-muted">
-        This page only knows about files sent to WagonWise, and it does not open them. A download
-        you made and have not uploaded here does not appear, and a tick here is not a statement that
-        you are meeting your duties.
+        This page only knows about files sent to WagonWise. From a driver card file it reads the
+        card number, the holder's name, the day the card runs out, and the first and last day with
+        records and how many of those days the card was used. Open a driver to see each day's
+        driving, work, availability and rest, read from the file when you look, with driving past a
+        limit, and a rest that the files do not show, marked as a possible infringement; none of
+        that is stored apart from the file. A download you made and have not uploaded here does not
+        appear, and a tick here is not a statement that you are meeting your duties.
       </p>
 
       {everyCompany && (
@@ -319,6 +342,24 @@ export function Tachograph() {
                   &ldquo;Due soon&rdquo; means within {DUE_SOON_DAYS} days.
                 </span>
               </p>
+              {(cardCounts.expiry > 0 || cardCounts.nameDiffers > 0) && (
+                <p data-testid="card-flags-summary">
+                  <strong>
+                    {[
+                      cardCounts.expiry > 0
+                        ? `${cardCounts.expiry} driver ${cardCounts.expiry === 1 ? 'card has' : 'cards have'} run out or ${cardCounts.expiry === 1 ? 'runs' : 'run'} out soon`
+                        : '',
+                      cardCounts.nameDiffers > 0
+                        ? `${cardCounts.nameDiffers} ${cardCounts.nameDiffers === 1 ? 'file carries' : 'files carry'} a name that is not the driver's`
+                        : '',
+                    ]
+                      .filter((t) => t !== '')
+                      .join('; ')}
+                    .
+                  </strong>{' '}
+                  <span className="text-muted">From the card files, not the legal record.</span>
+                </p>
+              )}
               <DataTable
                 columns={columns}
                 rows={rows}
@@ -346,6 +387,7 @@ export function Tachograph() {
                       : 'File saved',
                   );
                   void queryClient.invalidateQueries({ queryKey: filesKey });
+                  void queryClient.invalidateQueries({ queryKey: [HISTORY_KEY, companyId] });
                 }}
               />
 
@@ -443,8 +485,10 @@ const UploadForm = function UploadForm({
       <h2 id="tachograph-upload">Upload a file</h2>
       <p className="text-muted">
         Use the file exactly as your download tool saved it (usually ending .ddd). WagonWise keeps
-        the bytes as they are so the copy can be handed on unaltered, and does not read what is in
-        it.
+        the bytes as they are so the copy can be handed on unaltered. From a driver card file it
+        reads the card number, the holder's name, the day the card runs out and the days the file
+        has records for, to show beside the file, and reads the times of each day when someone who
+        manages the fleet opens that driver.
       </p>
       <form onSubmit={submit}>
         <div className="flex gap-12 wrap mb-12">

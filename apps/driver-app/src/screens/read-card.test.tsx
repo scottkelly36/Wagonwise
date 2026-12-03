@@ -20,7 +20,6 @@ jest.mock('../lib/share-card-file', () => ({
   shareBytes: jest.fn(),
   deleteSavedFile: jest.fn(),
 }));
-jest.mock('../lib/tachograph-card/usb-reader', () => ({ usbReaderSupported: () => true }));
 
 const mockSummary = {
   fileName: 'C_20261127_1005.DDD',
@@ -32,10 +31,8 @@ const mockSummary = {
 const mockDdd = new Uint8Array([1, 2, 3]);
 const mockFile = { name: 'C_20261127_1005.DDD' };
 jest.mock('../hooks/use-card-read', () => ({
-  PRETEND_FILE_PREFIX: 'PRETEND_',
   useCardRead: () => ({
     state: { status: 'done', summary: mockSummary },
-    start: jest.fn(),
     startReal: jest.fn(),
     cancel: jest.fn(),
     reset: jest.fn(),
@@ -58,10 +55,15 @@ const COMPANY = { companyId: 'c1', companyName: 'Wear Freight', firmEnabled: tru
 beforeEach(() => {
   jest.clearAllMocks();
   mockMine.current = { data: [COMPANY], isSuccess: true };
-  mockFile.name = 'C_20261127_1005.DDD';
 });
 
 describe('uploading a card file to the portal', () => {
+  it('has nothing about tests or pretend cards on it', async () => {
+    await render(<ReadCardScreen />);
+    expect(screen.getByText('Read my driver card')).toBeTruthy();
+    expect(screen.queryByText(/pretend|test/i)).toBeNull();
+  });
+
   it('shows who gets it and what that means, and sends only after the driver confirms', async () => {
     await render(<ReadCardScreen />);
     await fireEvent.press(screen.getByTestId('read-card-upload-c1'));
@@ -78,19 +80,6 @@ describe('uploading a card file to the portal', () => {
     expect(input.file.fileName).toBe('C_20261127_1005.DDD');
     expect(input.file.dataBase64).toBe('AQID');
     expect(input.file.wordingVersion).toBeGreaterThanOrEqual(1);
-  });
-
-  it('warns before a PRETEND file goes to a company, and never on a real one', async () => {
-    const { unmount } = await render(<ReadCardScreen />);
-    await fireEvent.press(screen.getByTestId('read-card-upload-c1'));
-    expect(screen.queryByTestId('read-card-pretend-warning')).toBeNull();
-    await unmount();
-
-    mockFile.name = 'PRETEND_C_20261127_1005.DDD';
-    await render(<ReadCardScreen />);
-    await fireEvent.press(screen.getByTestId('read-card-upload-c1'));
-    expect(screen.getByTestId('read-card-pretend-warning')).toBeTruthy();
-    expect(screen.getByText(/Ask them to delete\s+it afterwards/)).toBeTruthy();
   });
 
   it('says so when the upload goes through', async () => {

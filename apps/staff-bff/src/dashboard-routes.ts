@@ -32,7 +32,11 @@ import { portalEventsRequestSchema, usageSectionParamsSchema } from '@wagonwise/
 import { hoursCompanyParamsSchema, hoursSettingsSchema } from '@wagonwise/contracts/hours';
 import {
   tachographCompanyParamsSchema,
+  tachographActivityParamsSchema,
+  tachographActivityQuerySchema,
+  tachographDriverRulesRequestSchema,
   tachographFileParamsSchema,
+  tachographHistoryParamsSchema,
   tachographSettingsSchema,
   uploadTachographFileRequestSchema,
 } from '@wagonwise/contracts/tachograph';
@@ -102,6 +106,7 @@ import {
   fleetVehicleIdParamsSchema,
   inviteDriverRequestSchema,
   setDriverLinkLabelRequestSchema,
+  assignDriverVehicleRequestSchema,
   updateFleetVehicleRequestSchema,
 } from '@wagonwise/contracts/fleet';
 import {
@@ -673,6 +678,24 @@ const FORWARDS: readonly Forward[] = [
     params: tachographCompanyParamsSchema,
   },
   {
+    method: 'GET',
+    path: '/staff/tachograph/companies/:companyId/activity/:driverId',
+    params: tachographActivityParamsSchema,
+    query: tachographActivityQuerySchema,
+  },
+  // Which drivers' hours rules a driver's card files are checked against.
+  {
+    method: 'PUT',
+    path: '/staff/tachograph/companies/:companyId/drivers/:driverId/rules',
+    params: tachographActivityParamsSchema,
+    body: tachographDriverRulesRequestSchema,
+  },
+  {
+    method: 'GET',
+    path: '/staff/tachograph/companies/:companyId/history/:kind/:subjectId',
+    params: tachographHistoryParamsSchema,
+  },
+  {
     method: 'POST',
     path: '/staff/tachograph/companies/:companyId/files',
     params: tachographCompanyParamsSchema,
@@ -806,6 +829,12 @@ const FORWARDS: readonly Forward[] = [
     path: '/staff/fleet/driver-links/:id/label',
     params: driverLinkIdParamsSchema,
     body: setDriverLinkLabelRequestSchema,
+  },
+  {
+    method: 'PUT',
+    path: '/staff/fleet/driver-links/:id/vehicle',
+    params: driverLinkIdParamsSchema,
+    body: assignDriverVehicleRequestSchema,
   },
   {
     method: 'GET',

@@ -66,6 +66,13 @@ describe('what the driver is told', () => {
     expect(notice.join(' ')).toContain('12 months');
   });
 
+  it('says WagonWise reads the file, and what for', () => {
+    const text = sendNotice('Acme Haulage').join(' ');
+    expect(text).toContain('WagonWise reads the file to show Acme Haulage your card details');
+    expect(text).toContain('possible breaches of the driving limits');
+    expect(text).not.toContain('does not open');
+  });
+
   it('reads sizes and UK days', () => {
     expect(sizeText(280_000)).toBe('280 KB');
     expect(ukDay(new Date('2026-06-30T23:30:00Z'))).toBe('2026-07-01');

@@ -30,14 +30,15 @@ import {
   type Answers,
   type LocalResult,
 } from '../lib/check-flow';
-import { dueRows } from '../lib/check-due';
+import { canChangeVehicle, dueRows, needsVehicleChoice } from '../lib/check-due';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { cardStyle, radius } from '../theme/tokens';
 
 const SAVE_FAILED = "Couldn't save the check on your phone. Try again.";
 
 /**
- * The daily walk-round check, on the vehicle for the driver's current job. Each firm builds its own lists, so this
+ * The daily walk-round check, on the vehicle for the driver's current job, or, with no job, on the firm's vehicle the driver picks
+ * (asked once, then remembered; a firm with one vehicle is not asked). Each firm builds its own lists, so this
  * shows whatever the firm asked: a driver works down the questions with big buttons, flags anything wrong (with a
  * note and, if the firm wants one, a photo), and finishes. The finished check is saved on the phone first and sent
  * when there is signal, so a patchy yard doesn't lose it; either way the driver is told straight away what the
@@ -47,7 +48,7 @@ export default function CheckScreen() {
   const router = useRouter();
   const accessToken = useAccessToken();
   const queryClient = useQueryClient();
-  const { view, isPending } = useChecksDue();
+  const { view, isPending, choose } = useChecksDue();
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -108,6 +109,28 @@ export default function CheckScreen() {
     );
   }
 
+  if (view !== undefined && needsVehicleChoice(view)) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ScreenHeader title="Daily check" />
+          <Text style={styles.empty}>Which vehicle are you taking out?</Text>
+          {view.choices.map((choice) => (
+            <TouchableOpacity
+              key={choice.id}
+              style={styles.listChoice}
+              onPress={() => void choose(choice.id)}
+              accessibilityRole="button"
+              testID={`check-vehicle-${choice.id}`}
+            >
+              <Text style={styles.listChoiceText}>{choice.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   if (view === undefined || view.vehicle === null || due.length === 0) {
     return (
       <SafeAreaView style={styles.container}>
@@ -115,9 +138,19 @@ export default function CheckScreen() {
           <ScreenHeader title="Daily check" />
           <Text style={styles.empty} testID="check-nothing">
             {view?.vehicle == null
-              ? 'There is no vehicle to check yet. Your check will show once dispatch gives you a job with a vehicle.'
+              ? 'There is no vehicle to check yet. Your check will show once dispatch gives you a job with a vehicle, or your office gives you a vehicle and a check list for it.'
               : 'All checks are done for this vehicle today.'}
           </Text>
+          {view !== undefined && canChangeVehicle(view) && (
+            <TouchableOpacity
+              style={styles.secondary}
+              onPress={() => void choose(undefined)}
+              accessibilityRole="button"
+              testID="check-change-vehicle"
+            >
+              <Text style={styles.secondaryText}>Check a different vehicle</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.primary} onPress={() => router.back()}>
             <Text style={styles.primaryText}>Back</Text>
           </TouchableOpacity>
@@ -142,6 +175,16 @@ export default function CheckScreen() {
               <Text style={styles.listChoiceText}>{row.template.name}</Text>
             </TouchableOpacity>
           ))}
+          {canChangeVehicle(view) && (
+            <TouchableOpacity
+              style={styles.secondary}
+              onPress={() => void choose(undefined)}
+              accessibilityRole="button"
+              testID="check-change-vehicle"
+            >
+              <Text style={styles.secondaryText}>Check a different vehicle</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </SafeAreaView>
     );
@@ -211,6 +254,16 @@ export default function CheckScreen() {
             <Text style={styles.primaryText}>Finish check</Text>
           )}
         </TouchableOpacity>
+        {canChangeVehicle(view) && (
+          <TouchableOpacity
+            style={styles.secondary}
+            onPress={() => void choose(undefined)}
+            accessibilityRole="button"
+            testID="check-change-vehicle"
+          >
+            <Text style={styles.secondaryText}>Wrong vehicle? Check a different one</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -231,6 +284,8 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     primaryText: { fontSize: 20, fontWeight: '700', color: colors.textOnAccent },
+    secondary: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+    secondaryText: { fontSize: 17, fontWeight: '600', color: colors.accent },
     disabled: { opacity: 0.4 },
     listChoice: { ...cardStyle(colors), padding: 18, minHeight: 64, justifyContent: 'center' },
     listChoiceText: { fontSize: 20, fontWeight: '600', color: colors.text },

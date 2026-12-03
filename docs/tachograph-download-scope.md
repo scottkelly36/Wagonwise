@@ -103,6 +103,11 @@ the phone and shares it themselves.
 3. **App: driver card over Bluetooth**, once a real smart tachograph 2 is to hand, sharing the Bluetooth work with driving hours.
 4. **Vehicle unit:** upload only. Do not build a download.
 5. **Reading the files:** not until a paying firm asks, and then consider a partner before writing a rules engine.
+   **Owner decision 2026-11-27: the feature is to be a complete suite, so reading starts now, in small steps.** Step 1 (built): the card number,
+   holder, expiry and generations from a driver card file, at upload (`domain/card-identity.ts`), flagged in the portal. Step 2 (built 2026-11-28): the first and last day with records and the
+   days the card was in use for driving, work or availability (`domain/card-activity.ts`), shown in the portal. A page for each driver and vehicle (built 2026-11-28, `pages/fleet/TachographHistory.tsx`) lists every file held and which days the files cover between them. The days as bars across 24 hours (built 2026-11-28, `ActivityDays.tsx`, read on demand, nothing new stored). Driving past the limits marked red as a possible infringement (built 2026-11-28, `domain/driving-rules.ts`: continuous, daily, weekly, fortnightly; not rest or working time). Daily rest within 24 hours, no more than three reduced daily rests, and a weekly rest within six days checked too (built 2026-11-29, same file; weekly rest length and compensation, working time not). GB domestic rules (built 2026-11-29, `domain/domestic-rules.ts`, chosen **per driver** rather than per vehicle because the card's vehicle records are not read; 10 hours of driving and 11 on duty in a working day). Next: GB domestic rules per vehicle (needs the vehicles-used records read), weekly rest length and compensation, a reference check against a real analysis; and the rules as "possible infringements" (from the card file, not the legal record). The partner
+   question for the rules engine is still open. Layout facts: traconiq/tachoparser (AGPL: facts only, no code), EU 2016/799 Annex 1C, and
+   way-platform/tachograph-go (MIT) anonymised test records, which have real-format records for every driver card file (a sample source for later steps).
 
 ## What to find out first
 

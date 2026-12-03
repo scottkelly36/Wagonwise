@@ -13,8 +13,9 @@ export class PostgresSettingsRepository implements SettingsRepository {
       required_before_job: boolean;
       block_on_do_not_drive: boolean;
       retention_months: number;
+      drivers_pick_any_vehicle: boolean;
     }>`
-      select required_before_job, block_on_do_not_drive, retention_months from checks.settings
+      select required_before_job, block_on_do_not_drive, retention_months, drivers_pick_any_vehicle from checks.settings
       where company_id = ${companyId}
     `.execute(this.db);
     const row = rows[0];
@@ -23,6 +24,7 @@ export class PostgresSettingsRepository implements SettingsRepository {
           requiredBeforeJob: row.required_before_job,
           blockOnDoNotDrive: row.block_on_do_not_drive,
           retentionMonths: row.retention_months,
+          driversPickAnyVehicle: row.drivers_pick_any_vehicle,
         }
       : DEFAULT_SETTINGS;
   }
@@ -30,13 +32,14 @@ export class PostgresSettingsRepository implements SettingsRepository {
   async save(companyId: CompanyId, settings: CheckSettings, by: StaffId, at: Date): Promise<void> {
     await sql`
       insert into checks.settings
-        (company_id, required_before_job, block_on_do_not_drive, retention_months, updated_at, updated_by)
+        (company_id, required_before_job, block_on_do_not_drive, retention_months, drivers_pick_any_vehicle, updated_at, updated_by)
       values (${companyId}, ${settings.requiredBeforeJob}, ${settings.blockOnDoNotDrive},
-              ${settings.retentionMonths}, ${at}, ${by})
+              ${settings.retentionMonths}, ${settings.driversPickAnyVehicle}, ${at}, ${by})
       on conflict (company_id) do update set
         required_before_job = excluded.required_before_job,
         block_on_do_not_drive = excluded.block_on_do_not_drive,
         retention_months = excluded.retention_months,
+        drivers_pick_any_vehicle = excluded.drivers_pick_any_vehicle,
         updated_at = excluded.updated_at, updated_by = excluded.updated_by
     `.execute(this.db);
   }

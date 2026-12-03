@@ -11,8 +11,7 @@
     },
     "preview": {
       "distribution": "internal",
-      "channel": "preview",
-      "env": { "EXPO_PUBLIC_CARD_SIMULATOR": "true" }
+      "channel": "preview"
     },
     "production": {
       "environment": "production",

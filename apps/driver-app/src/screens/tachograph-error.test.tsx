@@ -32,12 +32,9 @@ jest.mock('../api/use-tachograph', () => ({
 
 jest.setTimeout(30_000);
 
-it('says what failed in a test build, and lets the driver try again', async () => {
+it('lets the driver try again when their companies will not load', async () => {
   await render(<TachographScreen />);
   expect(screen.getByText(/Could not load your companies/)).toBeTruthy();
-  expect(screen.getByTestId('tachograph-error-detail').props.children.join('')).toBe(
-    'Test build: internal_error (500)',
-  );
   await fireEvent.press(screen.getByTestId('tachograph-retry'));
   expect(mockRefetch).toHaveBeenCalled();
 });

@@ -229,6 +229,7 @@ describe('/staff/checks', () => {
       requiredBeforeJob: false,
       blockOnDoNotDrive: false,
       retentionMonths: 12,
+      driversPickAnyVehicle: false,
     });
 
     const on = { requiredBeforeJob: true, blockOnDoNotDrive: true };
@@ -240,10 +241,11 @@ describe('/staff/checks', () => {
     ).toBe(403);
     const put = await app.inject({ method: 'PUT', url, payload: on, ...as('builder') });
     expect(put.statusCode).toBe(200);
-    expect(put.json()).toEqual({ ...on, retentionMonths: 12 });
+    expect(put.json()).toEqual({ ...on, retentionMonths: 12, driversPickAnyVehicle: false });
     expect((await app.inject({ method: 'GET', url, ...as('viewer') })).json()).toEqual({
       ...on,
       retentionMonths: 12,
+      driversPickAnyVehicle: false,
     });
     expect((await app.inject({ method: 'GET', url, ...as('outsider') })).statusCode).toBe(403);
   });

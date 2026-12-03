@@ -5,8 +5,29 @@ export type CompanyId = Id<'CompanyId'>;
 export type DriverId = Id<'DriverId'>;
 export type StaffId = Id<'StaffId'>;
 
+export type { RuleSet } from './rules-shared.js';
+export { DEFAULT_RULE_SET } from './rules-shared.js';
+
 export type FileKind = 'driver_card' | 'vehicle_unit';
 export type FileSource = 'driver_app' | 'office';
+
+/** What a driver card file says about its card (`readCardIdentity`), kept beside the file so the portal need not open it. */
+export interface FileCardInfo {
+  readonly cardNumber: string;
+  readonly holderName: string;
+  /** The day the card runs out, `YYYY-MM-DD`. */
+  readonly expiresOn: string;
+  readonly generations: string;
+}
+
+/** What a driver card file says about the activity it holds (`readCardActivity`): the period, and the days the card was in use. */
+export interface FileActivityInfo {
+  /** The first and last day the file holds records for, `YYYY-MM-DD`. */
+  readonly from: string;
+  readonly to: string;
+  /** Days in that period with driving, work or availability recorded with the card in a tachograph. */
+  readonly workDays: number;
+}
 
 /** A file's details without its bytes: what the portal lists. */
 export interface FileSummary {
@@ -21,6 +42,10 @@ export interface FileSummary {
   readonly downloadedOn: string;
   readonly receivedAt: Date;
   readonly source: FileSource;
+  /** Absent for a vehicle unit file, a file received before this was read, or one that did not read as a driver card download. */
+  readonly card?: FileCardInfo | undefined;
+  /** Absent for a vehicle unit file, a file received before this was read, or one with no activity that read. */
+  readonly activity?: FileActivityInfo | undefined;
 }
 
 /** A file to be stored: the bytes exactly as received, and the hash they were checked against. */
@@ -38,6 +63,8 @@ export interface NewFile {
   readonly uploadedByDriverId?: DriverId | undefined;
   readonly uploadedByStaffId?: StaffId | undefined;
   readonly wordingVersion?: number | undefined;
+  readonly card?: FileCardInfo | undefined;
+  readonly activity?: FileActivityInfo | undefined;
 }
 
 export interface StoredFile {

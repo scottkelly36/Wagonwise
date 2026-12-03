@@ -17,17 +17,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '../components/ui/screen-header';
 import { useMyTachograph, useSendTachographFile } from '../api/use-tachograph';
-import { PRETEND_FILE_PREFIX, useCardRead } from '../hooks/use-card-read';
+import { useCardRead } from '../hooks/use-card-read';
 import { canShareFiles, deleteSavedFile, shareBytes } from '../lib/share-card-file';
 import { toBase64 } from '../lib/tachograph-card/base64';
 import { sizeText } from '../lib/tachograph-card/card-flow';
-import { SCENARIOS } from '../lib/tachograph-card/scenarios';
-import { usbReaderSupported } from '../lib/tachograph-card/usb-reader';
 import { sendNotice, ukDay } from '../lib/tachograph-send';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { radius } from '../theme/tokens';
-
-type Source = 'real' | 'pretend';
 
 interface UploadStep {
   readonly ddd: Uint8Array;
@@ -48,18 +44,14 @@ function logText(lines: readonly string[]): string {
 }
 
 /**
- * Read my card, for test builds only (More shows it only there). It reads a PRETEND card with the same reading logic, or, in a build
- * that has the USB reader support, a REAL card in a reader plugged into the phone. A real read makes the card's file on the phone and
- * a log of what the reader and card said (sizes and status words, never what is on the card). Nothing is sent by the app: the driver
- * chooses whether to share the file or the log, and where.
+ * Read my driver card: reads the card in a card reader plugged into the phone, makes the card's file and keeps a log of what the
+ * reader and card said (sizes and status words, never what is on the card). Nothing is sent by the app: the driver chooses whether to
+ * upload or share the file or the log, and where.
  */
 export default function ReadCardScreen() {
-  const { state, start, startReal, cancel, reset, log, download } = useCardRead();
+  const { state, startReal, cancel, reset, log, download } = useCardRead();
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const realAvailable = usbReaderSupported();
-  const [source, setSource] = useState<Source>(realAvailable ? 'real' : 'pretend');
-  const [scenarioId, setScenarioId] = useState(SCENARIOS[0]?.id ?? '');
   const [showLog, setShowLog] = useState(false);
   const [shareError, setShareError] = useState<string | undefined>(undefined);
   const mine = useMyTachograph();
@@ -71,9 +63,7 @@ export default function ReadCardScreen() {
   const confirming = current?.confirming;
   const sentTo = current?.sentTo;
   const uploadError = current?.error;
-  const scenario = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
   const busy = state.status === 'reading';
-  const real = source === 'real';
 
   const shareFile = async () => {
     if (download === undefined) return;
@@ -122,66 +112,20 @@ export default function ReadCardScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader title="Read my card (test)" />
-
-        {realAvailable && (
-          <View style={styles.row}>
-            {(['real', 'pretend'] as const).map((s) => (
-              <TouchableOpacity
-                key={s}
-                style={[styles.tab, s === source && styles.tabOn]}
-                disabled={busy}
-                onPress={() => {
-                  setSource(s);
-                  reset();
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: s === source, disabled: busy }}
-                testID={`source-${s}`}
-              >
-                <Text style={styles.choiceLabel}>
-                  {s === 'real' ? 'Real reader' : 'Pretend card'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
+        <ScreenHeader title="Read my driver card" />
 
         <View style={styles.notice} testID="read-card-notice">
           <Text style={styles.noticeText}>
-            {real
-              ? 'This reads the driver card in a USB card reader plugged into the phone. The file holds the card holder’s name, licence number and recent driving. It stays on this phone unless you share it. Only read a card you have the holder’s OK to read, and not while they need it to drive.'
-              : 'This reads a pretend card. Nothing real is read, and nothing is sent unless you choose to upload the pretend file to a company, so the steps can be tried without a real card or reader. The file is named PRETEND_ so it can be told apart.'}
+            The file holds the card holder’s name, licence number and recent driving. It stays on
+            this phone unless you upload or share it. Only read a card you have the holder’s OK to
+            read, and not while they need it to drive.
           </Text>
         </View>
 
-        {real ? (
-          <Text style={styles.body}>
-            Plug the reader into the phone and tap Allow if the phone asks. Put the driver card in
-            with the chip facing the right way, then tap Read the card.
-          </Text>
-        ) : (
-          <>
-            <Text style={styles.heading}>Pick a pretend card</Text>
-            {SCENARIOS.map((s) => (
-              <TouchableOpacity
-                key={s.id}
-                style={[styles.choice, s.id === scenarioId && styles.choiceOn]}
-                disabled={busy}
-                onPress={() => {
-                  setScenarioId(s.id);
-                  reset();
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: s.id === scenarioId, disabled: busy }}
-                testID={`scenario-${s.id}`}
-              >
-                <Text style={styles.choiceLabel}>{s.label}</Text>
-                <Text style={styles.small}>{s.expect}</Text>
-              </TouchableOpacity>
-            ))}
-          </>
-        )}
+        <Text style={styles.body}>
+          Plug the reader into the phone and tap Allow if the phone asks. Put the driver card in
+          with the chip facing the right way, then tap Read the card.
+        </Text>
 
         {busy ? (
           <View style={styles.card} testID="read-card-progress">
@@ -204,10 +148,7 @@ export default function ReadCardScreen() {
         ) : (
           <TouchableOpacity
             style={styles.button}
-            onPress={() => {
-              if (real) void startReal();
-              else if (scenario !== undefined) void start(scenario);
-            }}
+            onPress={() => void startReal()}
             accessibilityRole="button"
             testID="read-card-start"
           >
@@ -245,13 +186,6 @@ export default function ReadCardScreen() {
             {download !== undefined && confirming !== undefined && (
               <View style={styles.card} testID="read-card-confirm">
                 <Text style={styles.heading}>Upload to {confirming.companyName}?</Text>
-                {download.fileName.startsWith(PRETEND_FILE_PREFIX) && (
-                  <Text style={styles.error} testID="read-card-pretend-warning">
-                    This is a PRETEND card file. {confirming.companyName} will see it in their
-                    portal as a file from you, and it counts as your latest card download. Ask them
-                    to delete it afterwards.
-                  </Text>
-                )}
                 {sendNotice(confirming.companyName).map((line) => (
                   <Text key={line} style={styles.body}>
                     {line}
@@ -337,7 +271,7 @@ export default function ReadCardScreen() {
           </View>
         )}
 
-        {real && log.length > 0 && (
+        {log.length > 0 && (
           <View style={styles.card} testID="read-card-log">
             <Text style={styles.heading}>What the reader said</Text>
             <Text style={styles.small}>
@@ -371,15 +305,6 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     content: { padding: 16, gap: 12 },
-    row: { flexDirection: 'row', gap: 8 },
-    tab: {
-      flex: 1,
-      padding: 12,
-      borderRadius: radius.card,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-    },
-    tabOn: { borderWidth: 2, borderColor: colors.accent },
     notice: { padding: 14, borderRadius: radius.card, backgroundColor: colors.accentSoft },
     noticeText: { fontSize: 15, lineHeight: 21, color: colors.text },
     heading: { fontSize: 18, fontWeight: '700', color: colors.text },
@@ -390,9 +315,6 @@ function createStyles(colors: ThemeColors) {
     error: { fontSize: 15, lineHeight: 21, color: colors.danger },
     success: { fontSize: 15, fontWeight: '600', color: colors.text },
     disabled: { opacity: 0.5 },
-    choice: { gap: 2, padding: 12, borderRadius: radius.card, backgroundColor: colors.surface },
-    choiceOn: { borderWidth: 2, borderColor: colors.accent },
-    choiceLabel: { fontSize: 16, fontWeight: '700', color: colors.text },
     card: { gap: 8, padding: 16, borderRadius: radius.card, backgroundColor: colors.surface },
     bar: { height: 10, borderRadius: 5, backgroundColor: colors.background, overflow: 'hidden' },
     barFill: { height: 10, backgroundColor: colors.accent },

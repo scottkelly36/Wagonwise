@@ -73,11 +73,11 @@ A genuine test driver card is not something I know a source for; a real driver c
 ## Next
 
 - Step 1 (this): reading logic, simulator, tests. Done.
-- Step 1b (built): a test-only screen, More, "Read my card (test)" (`app/read-card.tsx`, `hooks/use-card-read.ts`, `lib/tachograph-card/scenarios.ts`).
+- Step 1b (built, then **removed from the app 2026-11-29**): a test-only screen, More, "Read my card (test)" (`app/read-card.tsx`; the reading logic `hooks/use-card-read.ts` and `lib/tachograph-card/scenarios.ts` stay, with the simulated card, for the tests and for the real reader). The app now shows nothing about a pretend card; a screen for the real reader comes with the reader (`tachograph-usb-reader`, which keeps its own copy of the screen and needs this removal merged in).
   The driver picks a pretend card (a good one, one that answers in pieces, an older one, no card, pulled out part way, the wrong kind, one that will
   not sign, one missing a file), watches the read with progress, and sees either the summary (parts, sizes, how many signed) or the plain-word error.
-  It is offered only in development and in `preview` builds (`eas.json` sets `EXPO_PUBLIC_CARD_SIMULATOR`; `lib/card-simulator.ts`), never in a store
-  build, and it is JavaScript only so it can reach a preview build over the air. Nothing is sent anywhere. **Still to do:** end in the same
+  It was offered only in development and in `preview` builds (`eas.json` set `EXPO_PUBLIC_CARD_SIMULATOR`; `lib/card-simulator.ts`), never in a store
+  build; both are gone. Nothing is sent anywhere. **Still to do:** end in the same
   send-to-my-firm confirmation as a picked file, once the file-sending screen (PR 449) is merged.
 - Step 2 (built 2026-11-26, branch `tachograph-usb-reader`, **not yet tried on a real reader**): the real USB reader, for a `preview` build.
   - **Native, thin** (`modules/usb-card-reader`, Kotlin, Android only, compiled against the real SDK): lists USB devices, asks the driver's
@@ -108,3 +108,10 @@ A genuine test driver card is not something I know a source for; a real driver c
   - **Power on:** the reader is asked to pick the voltage; if it cannot, each voltage it supports is tried, lowest first.
 - Step 3: showing what is in the file (the period it covers first; days of activity only after it matches a real download), labelled as
   from the card file and not the legal record.
+
+## 2026-12-03: a real screen, both platforms wanted
+
+The owner wants this released, on Android and iPhone. The screen is **Read my driver card** (no pretend card, no test wording), shown
+on the Hours tab when the build has the reader module; the notes above about a test screen, the pretend-card switch and
+`EXPO_PUBLIC_CARD_SIMULATOR` are history. Needed before a store release: second-generation reading, an iPhone reader part, and one
+real card compared with another tool's file.

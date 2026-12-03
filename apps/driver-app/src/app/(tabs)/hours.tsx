@@ -5,8 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMyTachograph } from '../../api/use-tachograph';
 import { Icon } from '../../components/ui/icon';
-import { cardSimulatorEnabled } from '../../lib/card-simulator';
 import { canPickFiles } from '../../lib/pick-card-file';
+import { usbReaderSupported } from '../../lib/tachograph-card/usb-reader';
 import { INTERVAL_TEXT, statusText } from '../../lib/tachograph-send';
 import { useThemeColors, type ThemeColors } from '../../theme/colors';
 import { cardStyle } from '../../theme/tokens';
@@ -21,6 +21,8 @@ export default function HoursScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const companies = mine.data ?? [];
+  // A card reader needs native code, so only offer it where this build and phone have it.
+  const canReadCard = usbReaderSupported();
   const now = new Date();
 
   return (
@@ -59,7 +61,7 @@ export default function HoursScreen() {
           {mine.isSuccess && companies.length === 0 && (
             <Text style={styles.body}>You are not linked to a company yet.</Text>
           )}
-          {cardSimulatorEnabled() && (
+          {canReadCard && (
             <TouchableOpacity
               style={styles.button}
               onPress={() => router.push('/read-card')}
@@ -67,12 +69,12 @@ export default function HoursScreen() {
               testID="read-card-button"
             >
               <Icon name="card-account-details-outline" size={22} color={colors.textOnAccent} />
-              <Text style={styles.buttonText}>Read my card (test)</Text>
+              <Text style={styles.buttonText}>Read my driver card</Text>
             </TouchableOpacity>
           )}
           {canPickFiles() && (
             <TouchableOpacity
-              style={cardSimulatorEnabled() ? styles.secondary : styles.button}
+              style={canReadCard ? styles.secondary : styles.button}
               onPress={() => router.push('/tachograph')}
               accessibilityRole="button"
               testID="tachograph-button"
@@ -80,9 +82,9 @@ export default function HoursScreen() {
               <Icon
                 name="file-upload-outline"
                 size={22}
-                color={cardSimulatorEnabled() ? colors.text : colors.textOnAccent}
+                color={canReadCard ? colors.text : colors.textOnAccent}
               />
-              <Text style={cardSimulatorEnabled() ? styles.secondaryText : styles.buttonText}>
+              <Text style={canReadCard ? styles.secondaryText : styles.buttonText}>
                 Send a card file
               </Text>
             </TouchableOpacity>

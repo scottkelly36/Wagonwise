@@ -22,6 +22,7 @@ import { pruneExpired, type TachographDeps } from './application/tachograph.js';
 import type { UntypedDb } from './infrastructure/db.js';
 import { PostgresReminderLog } from './infrastructure/postgres-reminder-log.js';
 import {
+  PostgresDriverRulesRepository,
   PostgresFileRepository,
   PostgresSettingsRepository,
 } from './infrastructure/postgres-tachograph-repositories.js';
@@ -84,15 +85,17 @@ export interface TachographModule {
 
 /**
  * `tachograph`'s only public surface (AGENTS.md rule 6): copies of driver card and vehicle unit downloads, kept unaltered for the
- * firm, with the dates the portal's download tracker works from, and reminders when one is coming due. Nothing is read out of a file.
+ * firm, with the dates the portal's download tracker works from, and reminders when one is coming due. From a driver card file only the card's number, holder and expiry and the period of its activity are read (never a reason to refuse it).
  */
 export function createTachographModule(deps: TachographModuleDeps): TachographModule {
   const settings = new PostgresSettingsRepository(deps.db);
   const files = new PostgresFileRepository(deps.db);
+  const rules = new PostgresDriverRulesRepository(deps.db);
   const log = new PostgresReminderLog(deps.db);
   const tachograph: TachographDeps = {
     settings,
     files,
+    rules,
     companies: deps.driverCompanies,
     roster: deps.roster,
     accounts: deps.companyAccounts,

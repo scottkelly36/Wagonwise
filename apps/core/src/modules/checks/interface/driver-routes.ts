@@ -1,6 +1,7 @@
 import {
   attachCheckPhotoRequestSchema,
   checkPhotoParamsSchema,
+  checksDueQuerySchema,
   submitCheckRequestSchema,
 } from '@wagonwise/contracts/checks';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -99,11 +100,20 @@ export function registerChecksDriverRoutes(
 
   app.get('/checks/mine', (request, reply) =>
     asDriver(request, reply, async (driverId) => {
-      const due = await checksDue(deps.checks, driverId);
+      const query = checksDueQuerySchema.safeParse(request.query);
+      if (!query.success) return INVALID;
+      const due = await checksDue(
+        deps.checks,
+        driverId,
+        query.data.vehicleId === undefined
+          ? undefined
+          : makeId<'FleetVehicleId'>(query.data.vehicleId),
+      );
       return {
         status: 200,
         body: {
           vehicle: due.vehicle,
+          choices: due.choices,
           lists: due.lists.map((l) => ({
             template: templateDto(l.template),
             doneToday: l.doneToday,

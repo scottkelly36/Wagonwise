@@ -443,6 +443,12 @@ and then goes to drivers when labelled. iOS is not included yet (see section 9c)
 
 ## 9c. iPhone: the first TestFlight build
 
+**A new store version for both stores:** on the owner's machine, on the latest `main`, run
+`.\scripts\release-store-builds.ps1 -DryRun` (checks only), then the same without `-DryRun`. It starts Android through the
+workflow in section 9 (mode **build**) and runs the iPhone build and upload below with `--auto-submit`. Nothing starts until the
+version number is typed; `-Platform ios` or `-Platform android` retries one store. It sends nothing for review. The steps below
+are the first-time set-up and the same work by hand.
+
 Enrolment as an organisation (WagonWise Ltd) was submitted on 2026-10-24 and approved on 2026-10-28; the owner paid the fee. The
 **Team ID** is `5FW3CVS33S` (Membership details on developer.apple.com; it is safe to share, a password is not) and is set in
 `apps/driver-app/eas.json` under `submit.production.ios.appleTeamId`. The app's iPhone settings are in `app.config.ts` (bundle id

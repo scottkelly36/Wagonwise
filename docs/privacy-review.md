@@ -77,6 +77,28 @@ Notice, section 1, 2, 4 and 7, and the delete-account page, now cover them. Comp
 DigitalOcean. **For the solicitor:** the files stay with the company when a driver deletes their account (legal duty to keep); a driver must
 be told by the company (terms draft, 4.4); whether the app notice is enough for the driver. Draft terms and processing: `terms-draft.md`.
 
+**Reading the card file (2026-11-27, migration 0111):** from a driver card file we also keep the card number, the holder's name, the day the card
+runs out and which generations the file holds, so the portal can flag a card that is running out or a file with another person's name. Not kept:
+the birth date and the issuing authority. Each is already in the file we hold, so no new kind of data, but it is a new stored copy: the notice's
+table of what we hold now says so. Files received earlier have none. For the DPIA and the solicitor.
+
+**Showing the days (2026-11-28, no migration):** when someone who may manage the fleet opens a driver's page, the portal reads that driver's
+card files (the stored bytes) and shows each day's driving, other work, availability and rest to the minute, the card out and entered-by-hand
+time, and the distance, for a fortnight at a time. Nothing new is stored: it is read from the file we already hold, on demand, so it also
+works for files received before the activity was read, and there is no second copy to keep in step with the retention. What is new is what a
+manager can see at a glance: a driver's working pattern. The file always held it, and the firm could read it in any download tool, but the
+portal now lays it out. The staff route is for `manage_fleet` only. Times are shown in UTC, the day a card record is kept for. For the DPIA and
+the solicitor. The notice a driver sees before sending said WagonWise "does not open the file"; from 2026-11-30 it says WagonWise reads it to
+show the company the card details, driving and rest times and possible breaches of the driving limits (`TACHOGRAPH_WORDING_VERSION` 2, stored
+with each file sent; files sent under 1 saw the old line).
+
+**Reading the activity on the card file (2026-11-28, migration 0112):** from a driver card file we also keep the first and last day it holds
+records for and the number of those days on which the card was in use for driving, work or availability, so the portal can show what period a
+file covers. This is more personal than the card number: it is a count of a person's working days. It is still only a count and two dates:
+not the times, the distances, the rests or the vehicles, which stay in the file we already hold. Same basis and same retention as the file
+(deleted with it). Files received earlier have none. The notice's table says so. For the DPIA (a count of days worked is a pattern of work)
+and the solicitor.
+
 ## Store forms (match the notice)
 
 - **Google Play Data safety:** precise location (collected, shared with the company on a job and on SOS, not for ads), email and
@@ -116,3 +138,32 @@ be told by the company (terms draft, 4.4); whether the app notice is enough for 
   contract test guards against.
 - When password, Google and Apple sign-in ships (on hold until after the app release): add Google and Apple as sign-in services,
   the email address as the sign-in, and a note that passwords are stored scrambled.
+
+**Checking the days against the driving limits (2026-11-28, no migration):** the same page now marks driving that is past 4 hours 30 without a
+break, the daily limit, or the weekly and fortnightly limits as a "possible infringement", on the bars, in a list and in a week-by-week line.
+Nothing new is stored: it is worked out from the file when a manager opens the driver. This is an evaluation of a named person's working
+time, not just a display of it, and a wrong red mark on a named driver is a real harm, so the wording is "possible", "from the card files, not
+the legal record", it says what is not checked (rest, working time, other rule sets, exemptions), and it never says a driver kept to the rules.
+It is built from the rules and tried on written cases, not yet against a reference analysis of a real card. For the DPIA (automated
+evaluation of a driver's hours), the solicitor, and the driver notice in the app (still to be decided by the owner).
+
+**A driver can read the vehicle they have been given (2026-11-29, migration 0114):** so a driver with no job can do their daily walk-round check, a manager gives each driver a regular vehicle (and, for a few days, a cover), and a driver may read that vehicle, which migration 0034's rule ("only a vehicle on one of your own unfinished jobs") did not allow. A firm with a single vehicle shows it to its drivers, and a firm that turns on "Drivers may check any vehicle" shows them all of its vehicles (off by default). A vehicle row is a name, registration, size, weight, top speed and the Euro VI flag: what a driver for that firm sees on a job anyway, and nothing about a person. The assignment itself (`fleet.driver_links`: which vehicle, a cover and its last day, who set it and when) is a small new record about a named driver, held under the same row-level security as the rest of the link and removed with it. No new data is collected from the driver and the notice needs no new row. A driver sees nothing of a company they were only invited to or have left. Row-level security, not the app, enforces it (proved against real Postgres, each policy switched off in turn). The first version of this let every driver read their firm's whole vehicle list; the owner turned that down because it also let a check be filed against a vehicle the driver was not in.
+
+**GB domestic rules for a driver (2026-11-29, migration 0113):** a manager can set, for each driver, which rules their card is checked against: the assimilated EU
+rules (the default), the GB domestic rules for goods vehicles, or the domestic rules without the duty limit. The setting (`tachograph.driver_rules`: company, driver, the
+choice, who set it and when) is a small new record about a named driver and sits with the firm's other tachograph settings under the same row-level security. The domestic
+rules replace the EU checks for that driver and mark driving past 10 hours, and time on duty past 11 hours, in a working day as possible infringements, with the same
+wording and the same limits as above. Still worked out each time from the file, not stored. The rule choice is the firm's: the card does not say which rules a journey was
+under, so a wrong choice gives wrong marks, which the portal says beside the choice. Same points for the DPIA and the solicitor, and the legal reading of the domestic
+rules (from GOV.UK and the Drivers' Hours (Goods Vehicles) (Modifications) Order 1986) should be checked by someone trained in drivers' hours. Tried only on cases written from
+the rules and seen in the portal with made-up data; nothing compared with a reference analysis of a real card.
+
+**Rest as well as driving (2026-11-29, no migration):** the same page now also marks a daily rest of 9 hours that the files do not show within 24 hours of
+the last, more than three daily rests under 11 hours between weekly rests, and a weekly rest that did not start within six days of the last, as
+possible infringements. Still worked out each time from the file and not stored. A missing rest is a judgement on what the card does not show, and
+time not known could have been the rest, so these are reported only where the files hold all of the period and time not known counts towards the
+rest; time with two drivers is left out. The same wording applies ("possible", "from the card files, not the legal record", what is not checked).
+Same points for the DPIA and the solicitor as the driving limits. Tried only on cases written from the rules: the one real-format sample has only
+one readable day with driving or work, so it says almost nothing about these checks, and nothing has been compared with a reference analysis of a real
+card. A rest on a ferry or train is recorded on the card like any other activity, so rests split by up to two stretches of an hour in all are counted
+as one (every driver is given that benefit), and a driving flag on the last day of a file, which ran the last activity on to midnight, was corrected.

@@ -48,6 +48,65 @@ const send = {
   wordingVersion: 1,
 };
 
+/** A driver card download built by hand: one identification record (tag 0520, 143 bytes). Invented people only. */
+function cardFile(card: {
+  cardNumber: string;
+  surname: string;
+  firstNames: string;
+  expiresAt: string;
+  /** Days on the card, oldest first: `worked` is the card in a tachograph with driving on it. */
+  days?: { date: string; worked: boolean }[];
+}): Buffer {
+  const text = (value: string, length: number) => Buffer.from(value.padEnd(length, ' '), 'latin1');
+  const time = (iso: string) => {
+    const t = Buffer.alloc(4);
+    t.writeUInt32BE(Date.parse(iso) / 1000);
+    return t;
+  };
+  const identification = Buffer.concat([
+    Buffer.from([0x01]),
+    text(card.cardNumber, 16),
+    Buffer.from([0x01]),
+    text('Test Authority', 35),
+    time('2021-03-01T00:00:00Z'),
+    time('2021-03-01T00:00:00Z'),
+    time(card.expiresAt),
+    Buffer.from([0x01]),
+    text(card.surname, 35),
+    Buffer.from([0x01]),
+    text(card.firstNames, 35),
+    Buffer.from([0x19, 0x90, 0x01, 0x01, 0x65, 0x6e]),
+  ]);
+  const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
+  const buffer: number[] = [];
+  let previousLength = 0;
+  let newest = 0;
+  for (const day of card.days ?? []) {
+    const changes = day.worked ? [(3 << 11) | 60, 600] : [0x6000];
+    const length = 12 + 2 * changes.length;
+    newest = buffer.length;
+    buffer.push(
+      ...be16(previousLength),
+      ...be16(length),
+      ...time(`${day.date}T00:00:00Z`),
+      0,
+      1,
+      0,
+      0,
+    );
+    for (const change of changes) buffer.push(...be16(change));
+    previousLength = length;
+  }
+  const activityData = [...be16(0), ...be16(newest), ...buffer, ...new Array<number>(40).fill(0)];
+  return Buffer.concat([
+    Buffer.from([0x05, 0x20, 0x00, 0x00, identification.length]),
+    identification,
+    ...(card.days === undefined
+      ? []
+      : [Buffer.from([0x05, 0x04, 0x00, ...be16(activityData.length), ...activityData])]),
+  ]);
+}
+
 /**
  * Tachograph files, on real Postgres with Row-Level Security: the bytes come back exactly as sent, a driver can send only their own
  * card file and only to a firm they drive for that has switched it on, another company sees none of it, and files past their
@@ -286,6 +345,28 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
     expect(wrong.statusCode).toBe(404);
     const listed = jsonOf<Listed>(await files(MANAGER));
     expect(listed.latest.map((f) => f.kind).sort()).toEqual(['driver_card', 'vehicle_unit']);
+
+    // The history of one driver card or one vehicle unit, for the firm's managers only.
+    const history = (kind: string, subject: string, who = MANAGER, company = ACME) =>
+      app.inject({
+        method: 'GET',
+        url: `/staff/tachograph/companies/${company}/history/${kind}/${subject}`,
+        ...as(who),
+      });
+    expect(
+      jsonOf<{ files: { kind: string; driverId?: string }[] }>(await history('driver_card', SAM))
+        .files,
+    ).toMatchObject([{ kind: 'driver_card', driverId: SAM }]);
+    expect(
+      jsonOf<{ files: object[] }>(await history('vehicle_unit', SAM_VEHICLE)).files,
+    ).toHaveLength(1);
+    expect(jsonOf<{ files: object[] }>(await history('driver_card', KIM)).files).toEqual([]);
+    expect((await history('driver_card', SAM, DISPATCHER)).statusCode).toBe(403);
+    expect((await history('driver_card', SAM, RIVAL)).statusCode).toBe(403);
+    expect(
+      jsonOf<{ files: object[] }>(await history('driver_card', SAM, RIVAL, BETA)).files,
+    ).toEqual([]);
+    expect((await history('tractor', SAM)).statusCode).toBe(400);
   });
 
   it("refuses a driver sending for someone else, to a firm they do not drive for, or past the firm's door", async () => {
@@ -420,5 +501,136 @@ describe('tachograph files end to end (real RLS, real scopes)', () => {
       ...as(MANAGER),
     });
     expect(r.statusCode).toBe(400);
+  });
+
+  it('reads the card and its holder from a card file and shows them beside it, and keeps a file that does not read', async () => {
+    const url = `/staff/tachograph/companies/${ACME}/files`;
+    const file = cardFile({
+      cardNumber: 'TEST000000000100',
+      surname: 'Smith',
+      firstNames: 'Sam',
+      expiresAt: '2027-02-28T23:59:59Z',
+      days: [
+        { date: '2026-11-02', worked: true },
+        { date: '2026-11-03', worked: false },
+        { date: '2026-11-04', worked: true },
+      ],
+    });
+    const upload = await app.inject({
+      method: 'POST',
+      url,
+      payload: {
+        kind: 'driver_card',
+        driverId: SAM,
+        fileName: 'C_sam_read.DDD',
+        downloadedOn: '2026-11-25',
+        dataBase64: file.toString('base64'),
+      },
+      ...as(MANAGER),
+    });
+    expect(upload.statusCode).toBe(201);
+    const listed = jsonOf<{ recent: { fileName: string; card?: unknown; activity?: unknown }[] }>(
+      await files(MANAGER),
+    );
+    expect(listed.recent.find((f) => f.fileName === 'C_sam_read.DDD')?.card).toEqual({
+      cardNumber: 'TEST000000000100',
+      holderName: 'Sam Smith',
+      expiresOn: '2027-02-28',
+      generations: '1',
+    });
+    expect(listed.recent.find((f) => f.fileName === 'C_sam_read.DDD')?.activity).toEqual({
+      from: '2026-11-02',
+      to: '2026-11-04',
+      workDays: 2,
+    });
+    // The days themselves are read from the bytes when asked for, in the manager's scope only.
+    const activity = (who: string, query: string, company = ACME, driver = SAM) =>
+      app.inject({
+        method: 'GET',
+        url: `/staff/tachograph/companies/${company}/activity/${driver}?${query}`,
+        ...as(who),
+      });
+    const days = jsonOf<{
+      days: { date: string; cardNumber?: string; segments: object[] | null }[];
+    }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30')).days;
+    expect(days.map((d) => d.date)).toEqual(['2026-11-02', '2026-11-03', '2026-11-04']);
+    expect(days[0]).toMatchObject({
+      cardNumber: 'TEST000000000100',
+      segments: [
+        { from: 60, to: 330, state: 'drive', manual: false },
+        { from: 330, to: 600, state: 'drive', manual: false, exceeds: ['continuous_driving'] },
+        { from: 600, to: 1440, state: 'rest', manual: false },
+      ],
+    });
+    expect(days[1]?.segments).toEqual([{ from: 0, to: 1440, state: 'rest', manual: true }]);
+    // Nine hours of driving with no break is past the 4 hours 30, which is listed with the week it falls in.
+    const report = jsonOf<{
+      findings: { kind: string; date: string; minute: number; minutes: number }[];
+      weeks: { weekStart: string; drivingMinutes: number; daysWithRecords: number }[];
+    }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30'));
+    expect(report.findings).toMatchObject([
+      { kind: 'continuous_driving', date: '2026-11-02', minute: 330, minutes: 540 },
+      { kind: 'continuous_driving', date: '2026-11-04', minute: 330, minutes: 540 },
+    ]);
+    expect(report.weeks).toEqual([
+      { weekStart: '2026-11-02', drivingMinutes: 1080, daysWithRecords: 3 },
+    ]);
+    // Which rules a driver is checked against is the manager's choice. Until then it is the EU rules; set to the GB domestic rules, the same
+    // file gives no break or daily limit finding, and the choice is kept for that driver of that company (real rows, real RLS).
+    expect(
+      jsonOf<{ ruleSet: string }>(await activity(MANAGER, 'from=2026-11-01&to=2026-11-30')).ruleSet,
+    ).toBe('assimilated');
+    const rulesUrl = `/staff/tachograph/companies/${ACME}/drivers/${SAM}/rules`;
+    const setRules = (who: string, payload: object, url = rulesUrl) =>
+      app.inject({ method: 'PUT', url, payload, ...as(who) });
+    expect((await setRules(DISPATCHER, { ruleSet: 'gb_domestic' })).statusCode).toBe(403);
+    expect((await setRules(RIVAL, { ruleSet: 'gb_domestic' })).statusCode).toBe(403);
+    expect((await setRules(MANAGER, { ruleSet: 'eu' })).statusCode).toBe(400);
+    expect(
+      (
+        await setRules(
+          MANAGER,
+          { ruleSet: 'gb_domestic' },
+          `${rulesUrl.replace(SAM, 'not-a-driver')}`,
+        )
+      ).statusCode,
+    ).toBe(404);
+    const domestic = await setRules(MANAGER, { ruleSet: 'gb_domestic' });
+    expect(domestic.statusCode).toBe(200);
+    expect(domestic.json()).toEqual({ ruleSet: 'gb_domestic' });
+    const asDomestic = jsonOf<{ ruleSet: string; findings: object[] }>(
+      await activity(MANAGER, 'from=2026-11-01&to=2026-11-30'),
+    );
+    expect(asDomestic).toMatchObject({
+      ruleSet: 'gb_domestic',
+      findings: [],
+      workingDays: { judged: 0, exempt: 0, notJudged: 2 },
+    });
+    expect((await setRules(MANAGER, { ruleSet: 'gb_domestic_light_goods' })).json()).toEqual({
+      ruleSet: 'gb_domestic_light_goods',
+    });
+    expect((await setRules(MANAGER, { ruleSet: 'assimilated' })).json()).toEqual({
+      ruleSet: 'assimilated',
+    });
+    expect(
+      jsonOf<{ days: object[] }>(await activity(MANAGER, 'from=2026-11-03&to=2026-11-03')).days,
+    ).toHaveLength(1);
+    expect((await activity(DISPATCHER, 'from=2026-11-01&to=2026-11-30')).statusCode).toBe(403);
+    expect((await activity(RIVAL, 'from=2026-11-01&to=2026-11-30')).statusCode).toBe(403);
+    expect(
+      jsonOf<{ days: object[] }>(await activity(RIVAL, 'from=2026-11-01&to=2026-11-30', BETA)).days,
+    ).toEqual([]);
+    for (const bad of [
+      '',
+      'from=2026-11-01',
+      'from=2026-12-01&to=2026-11-01',
+      'from=2026-01-01&to=2026-12-31',
+      'from=2026-13-01&to=2026-13-02',
+    ]) {
+      expect((await activity(MANAGER, bad)).statusCode).toBe(400);
+    }
+    // The earlier file, which is not a card download, has no card details or activity and is still there.
+    expect(listed.recent.find((f) => f.fileName === 'C_sam.DDD')?.card).toBeUndefined();
+    expect(listed.recent.find((f) => f.fileName === 'C_sam.DDD')?.activity).toBeUndefined();
   });
 });

@@ -27,3 +27,6 @@ export interface CapacityReached extends TaggedError<'CapacityReached'> {
 
 /** Another vehicle in this company already has that registration number. */
 export type RegistrationTaken = TaggedError<'RegistrationTaken'>;
+
+/** Only an active driver can be given a vehicle: an invitation or a request has no driver yet, and a driver who left has none. */
+export type LinkNotActive = TaggedError<'LinkNotActive'>;

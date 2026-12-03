@@ -3,9 +3,11 @@ import {
   TACHOGRAPH_WORDING_VERSION,
   type TachographMineRow,
 } from '@wagonwise/contracts/tachograph';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -18,13 +20,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../api/errors';
 import { useMyTachograph, useSendTachographFile } from '../api/use-tachograph';
 import { ScreenHeader } from '../components/ui/screen-header';
-import { cardSimulatorEnabled } from '../lib/card-simulator';
 import { canPickFiles, pickCardFile, type PickedFile } from '../lib/pick-card-file';
+import { HAULIERS_SIGNUP_URL } from '../lib/referral-share';
 import {
   dayText,
   downloadedDay,
   fileProblem,
+  INTEREST_BOSS_BUTTON,
+  INTEREST_HEADING,
+  INTEREST_OWN_FIRM_LINK,
+  interestText,
   INTERVAL_TEXT,
+  offersOwnFirmTrial,
   sendNotice,
   sizeText,
   statusText,
@@ -40,12 +47,6 @@ interface Chosen {
   readonly day: string;
 }
 
-/** For test builds only: what actually failed, so a report says more than "could not load". */
-function errorDetail(error: unknown): string {
-  if (error instanceof ApiError) return `${error.tag} (${error.status})`;
-  return error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : 'unknown error';
-}
-
 function sendProblem(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.tag === 'FirmNotEnabled') return 'This company has not switched this on.';
@@ -58,12 +59,13 @@ function sendProblem(error: unknown): string {
 
 /**
  * Send your driver card file to a company you drive for. The driver picks a file their download tool saved, sees which company gets it
- * and what that means, then sends. Nothing in the file is read: the company gets it exactly as it was, and the portal tracks when
- * the next download is due.
+ * and what that means, then sends. The company gets the file exactly as it was; WagonWise reads it so the portal can show the card's
+ * details and days, and tracks when the next download is due.
  */
 export default function TachographScreen() {
   const mine = useMyTachograph();
   const send = useSendTachographFile();
+  const router = useRouter();
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [chosen, setChosen] = useState<Chosen | undefined>(undefined);
@@ -143,11 +145,6 @@ export default function TachographScreen() {
             <Text style={styles.error}>
               Could not load your companies. Check your signal and try again.
             </Text>
-            {cardSimulatorEnabled() && (
-              <Text style={styles.small} testID="tachograph-error-detail">
-                Test build: {errorDetail(mine.error)}
-              </Text>
-            )}
             <TouchableOpacity
               onPress={() => void mine.refetch()}
               accessibilityRole="button"
@@ -157,10 +154,33 @@ export default function TachographScreen() {
             </TouchableOpacity>
           </>
         ) : companies.length === 0 ? (
-          <Text style={styles.body}>
-            You are not linked to a company yet. Join one from My companies, then you can send them
-            your file here.
-          </Text>
+          <>
+            <Text style={styles.body}>
+              You are not linked to a company yet. Join one from My companies, then you can send
+              them your file here.
+            </Text>
+            <View style={styles.card} testID="tachograph-interest">
+              <Text style={styles.heading}>{INTEREST_HEADING}</Text>
+              <Text style={styles.body}>{interestText(Platform.OS)}</Text>
+              <TouchableOpacity
+                style={styles.button}
+                onPress={() => router.push('/refer')}
+                accessibilityRole="button"
+                testID="tachograph-interest-boss"
+              >
+                <Text style={styles.buttonText}>{INTEREST_BOSS_BUTTON}</Text>
+              </TouchableOpacity>
+              {offersOwnFirmTrial(Platform.OS) && (
+                <TouchableOpacity
+                  onPress={() => void Linking.openURL(HAULIERS_SIGNUP_URL).catch(() => undefined)}
+                  accessibilityRole="link"
+                  testID="tachograph-interest-own"
+                >
+                  <Text style={styles.link}>{INTEREST_OWN_FIRM_LINK}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </>
         ) : chosen !== undefined ? (
           <View style={styles.card} testID="tachograph-confirm">
             <Text style={styles.heading}>Send to {chosen.company.companyName}?</Text>
@@ -275,7 +295,6 @@ function createStyles(colors: ThemeColors) {
     body: { fontSize: 15, lineHeight: 21, color: colors.textSecondary },
     link: { fontSize: 15, fontWeight: '600', color: colors.accentBlue },
     error: { fontSize: 14, color: colors.danger },
-    small: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
     success: { fontSize: 15, fontWeight: '600', color: colors.text },
     dateRow: { gap: 4 },
     button: {

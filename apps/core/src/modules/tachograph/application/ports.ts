@@ -1,9 +1,11 @@
 import type {
   CompanyId,
   DriverId,
+  FileKind,
   FileSummary,
   FirmSettings,
   NewFile,
+  RuleSet,
   StaffId,
   StoredFile,
 } from '../domain/tachograph.js';
@@ -52,6 +54,18 @@ export interface SettingsRepository {
   set(companyId: CompanyId, settings: FirmSettings, by: StaffId, at: Date): Promise<void>;
 }
 
+/** Which drivers' hours rules each driver's card is checked against. A driver nobody has set is on the assimilated EU rules. */
+export interface DriverRulesRepository {
+  get(companyId: CompanyId, driverId: DriverId): Promise<RuleSet>;
+  set(
+    companyId: CompanyId,
+    driverId: DriverId,
+    ruleSet: RuleSet,
+    by: StaffId,
+    at: Date,
+  ): Promise<void>;
+}
+
 export interface FileRepository {
   /** `duplicate` when the company already holds exactly these bytes (nothing is changed). */
   add(file: NewFile): Promise<'added' | 'duplicate'>;
@@ -59,6 +73,24 @@ export interface FileRepository {
   latestPerSubject(companyId: CompanyId): Promise<FileSummary[]>;
   /** The company's newest files of all, newest first. */
   recent(companyId: CompanyId, limit: number): Promise<FileSummary[]>;
+  /** Every file the company holds for one driver card or one vehicle unit, newest download first, up to `limit`. */
+  forSubject(
+    companyId: CompanyId,
+    kind: FileKind,
+    subjectId: string,
+    limit: number,
+  ): Promise<FileSummary[]>;
+  /**
+   * A driver's card files, with their bytes, that could hold the days from `from` to `to` (`YYYY-MM-DD`): those whose period overlaps
+   * them, and any that did not read for their dates (kept before the dates were read, or damaged). Newest download first, at most `limit`.
+   */
+  cardFilesFor(
+    companyId: CompanyId,
+    driverId: DriverId,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<StoredFile[]>;
   find(companyId: CompanyId, fileId: string): Promise<StoredFile | null>;
   remove(companyId: CompanyId, fileId: string): Promise<boolean>;
   /** The day of the driver's newest card file held by the company. Reads in the driver's own scope. */
