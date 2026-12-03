@@ -68,6 +68,7 @@ export function useCardRead(
         const reader = await makeReader(note);
         const result = await downloadDriverCard(reader, {
           signal: stop.signal,
+          log: note,
           onProgress: (p) => {
             note(`reading ${p.file} (${p.step} of ${p.steps})`);
             if (controller.current === stop) dispatch({ type: 'progress', ...p });

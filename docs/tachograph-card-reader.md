@@ -36,8 +36,7 @@ The download is **not read**: no hours, names or dates are pulled out of it. The
   [traconiq/tachoparser](https://github.com/traconiq/tachoparser) (`pkg/scan/card.go`), which reads real files.
 - **The list of driver card files and their identifiers:** the EU's interoperability test specification
   ([JRC, v2.3](https://dtc.jrc.ec.europa.eu/iot_doc/Interoperability_Test_Specifications_v2.3.pdf), section 8.2) and the two sources above.
-- **The regulation itself** (Annex 1C, Appendix 7, the data downloading protocol) could not be fetched from here, so the exact wording of the
-  download procedure is **not** checked against it. Do that, or compare with a real download, before relying on any detail below.
+- **The regulation itself** was not available for step 1. It was read on 2026-12-03 (see the last section).
 
 ## What a simulation cannot prove
 
@@ -47,8 +46,7 @@ The download is **not read**: no hours, names or dates are pulled out of it. The
 - **The USB layer.** Power draw, which readers work on a phone, and reader behaviour. The native module must speak CCID over Android's USB host
   API, and a reader that works only at the level of the transport (not whole commands) is a risk (`exchange` handles `61xx` and `6Cxx` for that).
 - **Timing.** How long a real card takes. The activity file alone is read in about 70 pieces, and the whole download in about 165 commands (a 24 KB file).
-- **Newer cards.** Second-generation cards (issued since 2019 in the UK) hold a second copy of the application, and a download from one
-  normally includes both. This reads the first generation only. A newer card works for it, but the download is not what a full tool writes.
+- **Newer cards.** Both sets of records are read since 2026-12-03 (last section), but only against a simulation written from the same text.
 - **That the signatures are valid.** Nothing here checks them.
 
 ## For the day a reader and card arrive (checklist)
@@ -113,5 +111,31 @@ A genuine test driver card is not something I know a source for; a real driver c
 
 The owner wants this released, on Android and iPhone. The screen is **Read my driver card** (no pretend card, no test wording), shown
 on the Hours tab when the build has the reader module; the notes above about a test screen, the pretend-card switch and
-`EXPO_PUBLIC_CARD_SIMULATOR` are history. Needed before a store release: second-generation reading, an iPhone reader part, and one
-real card compared with another tool's file.
+`EXPO_PUBLIC_CARD_SIMULATOR` are history. Needed before a store release: ~~second-generation reading~~ (below), an iPhone reader
+part, and one real card compared with another tool's file.
+
+## 2026-12-03: newer (second-generation) cards
+
+**Sources, read from the official text:** Regulation (EU) 2016/799 Annex 1C
+([full act](http://publications.europa.eu/resource/cellar/708241d6-22d2-11e6-86d0-01aa75ed71a1.0006.03/DOC_1); Appendix 7 also
+[here](https://www.gibraltarlaws.gov.gi/legislations/commission-implementing-regulation-eu-2016799-annex-ic-appendix-7-8507)) and the
+[2021/1228 amendment](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32021R1228) (the newest, "version 2", files).
+The curve identifiers in `certificate.ts` are from RFC 5480 and RFC 5639 as remembered, not checked against those texts.
+
+- **Which cards:** after the top two files the app asks for the second-generation application (`FF 53 4D 52 44 54`). A clear "no
+  such thing" means an older card; any other refusal stops the read. Both sets go in one file (second-generation records tagged `02`,
+  signatures `03`).
+- **How it signs:** the card's signing certificate (`C101`) names its curve, which sets the hash and the signature length
+  (`certificate.ts`). An unknown curve stops the read.
+- **File sizes** are not computed: each file is read until the card refuses to give more. The driving records are also checked
+  against the length the card's own counters give, so a short read cannot pass.
+- **Writing to the card:** after everything has been read, today's date is written to `Card_Download` in each application, as the
+  download protocol requires of any download tool. Step 1 did not do this. A failed read writes nothing; a refused write still gives
+  the file and tells the driver. **Open for the owner:** a driver with no company keeps the file on the phone, yet the card then shows
+  a download, which an employer reading the card could take to mean theirs is not due.
+- **Left out of the second set:** the card's mutual-authentication certificate (`C100`), the `Card_Download` file's own bytes and the
+  vehicle unit configuration file (`0540`, restricted). Check these against another tool's file from the same card.
+- **Not proved:** no real card has been read. The simulated card was written from the same reading of the text as the code.
+- **Found while doing this, not fixed here:** the server reads driving days from the first-generation records and only uses the
+  second-generation ones when the first are absent (`card-activity.ts`). A newer card keeps them separately, so days recorded in
+  newer tachographs may be missing from the portal, including for files uploaded from other tools.

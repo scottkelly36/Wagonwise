@@ -1,7 +1,8 @@
 /**
- * The files of a first-generation tachograph driver card that a download copies, in the order they are read and written. The
- * identifiers and size rules are those the open-source parsers and the Cardpeek tachograph script agree on (docs/tachograph-card-reader.md).
- * Newer (second-generation) cards hold a second copy of the application with more files; this does not read them yet.
+ * The files of a tachograph driver card that a download copies, in the order they are read and written. Every card has the
+ * first-generation application; newer ones also have the second-generation application, with its own copy of the files and more.
+ * The first-generation sizes come from the card's counters (as the open-source parsers and the Cardpeek script do it); the
+ * second-generation files are read to their end, so their sizes are not worked out here. Sources: docs/tachograph-card-reader.md.
  */
 
 export interface AppIdentification {
@@ -55,6 +56,18 @@ export const FID = {
   SPECIFIC_CONDITIONS: 0x0522,
   CARD_CERTIFICATE: 0xc100,
   CA_CERTIFICATE: 0xc108,
+  // Second generation only. C100 there is the card's authentication certificate; C101 is the one it signs with.
+  CARD_SIGN_CERTIFICATE: 0xc101,
+  LINK_CERTIFICATE: 0xc109,
+  VEHICLE_UNITS_USED: 0x0523,
+  GNSS_PLACES: 0x0524,
+  // Added by the 2021 amendment; only on "version 2" second-generation cards.
+  APPLICATION_IDENTIFICATION_V2: 0x0525,
+  PLACES_AUTHENTICATION: 0x0526,
+  GNSS_PLACES_AUTHENTICATION: 0x0527,
+  BORDER_CROSSINGS: 0x0528,
+  LOAD_UNLOAD_OPERATIONS: 0x0529,
+  LOAD_TYPE_ENTRIES: 0x0530,
 } as const;
 
 export interface CardFileSpec {
@@ -175,7 +188,70 @@ export const APPLICATION_FILES: readonly CardFileSpec[] = [
   },
 ];
 
-/** How many files a full download reads, for a progress count (the root files, the identification, then the rest). */
+/** A second-generation file. It is read to its end. */
+export interface G2FileSpec {
+  readonly fid: number;
+  readonly name: string;
+  readonly signed: boolean;
+  readonly optional: boolean;
+}
+
+const certificate = (fid: number, name: string, optional = false): G2FileSpec => ({
+  fid,
+  name: `${name} (second generation)`,
+  signed: false,
+  optional,
+});
+const signedFile = (fid: number, name: string, optional = false): G2FileSpec => ({
+  fid,
+  name: `${name} (second generation)`,
+  signed: true,
+  optional,
+});
+
+/** Read first: it says what size of key the card signs with, which decides how every other file is hashed and signed. */
+export const G2_SIGN_CERTIFICATE = certificate(FID.CARD_SIGN_CERTIFICATE, 'Card certificate');
+
+/** The other certificates. Neither is signed; a card without a link certificate is still a good download. */
+export const G2_CERTIFICATES: readonly G2FileSpec[] = [
+  certificate(FID.CA_CERTIFICATE, 'Authority certificate'),
+  certificate(FID.LINK_CERTIFICATE, 'Link certificate', true),
+];
+
+export const G2_APPLICATION_IDENTIFICATION = signedFile(
+  FID.APPLICATION_IDENTIFICATION,
+  'Application identification',
+);
+
+/**
+ * The signed files, as the download protocol lists them (Appendix 7, DDP_035). The date of the last download is deliberately not
+ * among them. The "if present" ones are only on version 2 cards.
+ */
+export const G2_FILES: readonly G2FileSpec[] = [
+  signedFile(FID.APPLICATION_IDENTIFICATION_V2, 'Application identification, version 2', true),
+  signedFile(FID.IDENTIFICATION, 'Card and holder details'),
+  signedFile(FID.DRIVING_LICENCE_INFO, 'Driving licence'),
+  signedFile(FID.EVENTS_DATA, 'Events'),
+  signedFile(FID.FAULTS_DATA, 'Faults'),
+  signedFile(FID.DRIVER_ACTIVITY_DATA, 'Driver activity'),
+  signedFile(FID.VEHICLES_USED, 'Vehicles used'),
+  signedFile(FID.PLACES, 'Places'),
+  signedFile(FID.CURRENT_USAGE, 'Current vehicle'),
+  signedFile(FID.CONTROL_ACTIVITY_DATA, 'Last roadside check'),
+  signedFile(FID.SPECIFIC_CONDITIONS, 'Specific conditions'),
+  signedFile(FID.VEHICLE_UNITS_USED, 'Vehicle units used'),
+  signedFile(FID.GNSS_PLACES, 'Positions'),
+  signedFile(FID.PLACES_AUTHENTICATION, 'Places check', true),
+  signedFile(FID.GNSS_PLACES_AUTHENTICATION, 'Positions check', true),
+  signedFile(FID.BORDER_CROSSINGS, 'Border crossings', true),
+  signedFile(FID.LOAD_UNLOAD_OPERATIONS, 'Loading and unloading', true),
+  signedFile(FID.LOAD_TYPE_ENTRIES, 'Load types', true),
+];
+
+/** How many files the second-generation application adds: its two kinds of certificate, its identification, then the rest. */
+export const G2_STEPS = 1 + G2_CERTIFICATES.length + 1 + G2_FILES.length;
+
+/** How many files a first-generation download reads, for a progress count (the root files, the identification, then the rest). */
 export const TOTAL_STEPS = ROOT_FILES.length + 1 + APPLICATION_FILES.length;
 
 export function fidText(fid: number): string {

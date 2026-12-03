@@ -117,7 +117,8 @@ export default function ReadCardScreen() {
         <View style={styles.notice} testID="read-card-notice">
           <Text style={styles.noticeText}>
             The file holds the card holder’s name, licence number and recent driving. It stays on
-            this phone unless you upload or share it. Only read a card you have the holder’s OK to
+            this phone unless you upload or share it. Reading it records today on the card as its
+            last download, as any card download does. Only read a card you have the holder’s OK to
             read, and not while they need it to drive.
           </Text>
         </View>
@@ -167,12 +168,29 @@ export default function ReadCardScreen() {
             <Text style={styles.heading}>Card read</Text>
             <Text style={styles.body}>
               {state.summary.fileName}, {sizeText(state.summary.totalBytes)}.{' '}
-              {state.summary.signedCount} of {state.summary.files.length} parts were signed by the
+              {state.summary.signedCount} of{' '}
+              {state.summary.files.length - state.summary.skippedCount} parts were signed by the
               card.
-              {state.summary.skippedCount > 0
-                ? ` ${state.summary.skippedCount} optional part was not on this card.`
-                : ''}
+              {state.summary.skippedCount === 0
+                ? ''
+                : state.summary.skippedCount === 1
+                  ? ' 1 optional part was not on this card.'
+                  : ` ${state.summary.skippedCount} optional parts were not on this card.`}
             </Text>
+            {state.summary.secondGeneration && (
+              <Text style={styles.body}>
+                This is a newer card: both its older and newer sets of records are in the file.
+              </Text>
+            )}
+            {state.summary.markedOnCard ? (
+              <Text style={styles.body} testID="read-card-marked">
+                The card now shows today as its last download.
+              </Text>
+            ) : (
+              <Text style={styles.error} testID="read-card-not-marked">
+                The file was made, but the card would not record today as its last download.
+              </Text>
+            )}
             {state.summary.files.map((f) => (
               <Text key={f.name} style={styles.small}>
                 {f.skipped ? '–' : f.signed ? '✓' : '·'} {f.name}

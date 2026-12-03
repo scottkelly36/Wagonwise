@@ -16,6 +16,10 @@ export interface CardSummary {
   readonly files: readonly FileLine[];
   readonly signedCount: number;
   readonly skippedCount: number;
+  /** Whether the card is a newer one, so the file holds both its first and second generation records. */
+  readonly secondGeneration: boolean;
+  /** Whether the card now shows today as its last download. */
+  readonly markedOnCard: boolean;
 }
 
 export type CardReadState =
@@ -97,6 +101,8 @@ export function summarise(result: DownloadResult): CardSummary {
     files,
     signedCount: files.filter((f) => f.signed).length,
     skippedCount: files.filter((f) => f.skipped).length,
+    secondGeneration: result.secondGeneration,
+    markedOnCard: result.markedOnCard,
   };
 }
 

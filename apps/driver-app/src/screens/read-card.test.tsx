@@ -27,6 +27,8 @@ const mockSummary = {
   files: [],
   signedCount: 0,
   skippedCount: 0,
+  secondGeneration: false,
+  markedOnCard: true,
 };
 const mockDdd = new Uint8Array([1, 2, 3]);
 const mockFile = { name: 'C_20261127_1005.DDD' };
@@ -55,6 +57,33 @@ const COMPANY = { companyId: 'c1', companyName: 'Wear Freight', firmEnabled: tru
 beforeEach(() => {
   jest.clearAllMocks();
   mockMine.current = { data: [COMPANY], isSuccess: true };
+});
+
+describe('what the driver is told about the card', () => {
+  afterEach(() => {
+    Object.assign(mockSummary, { skippedCount: 0, secondGeneration: false, markedOnCard: true });
+  });
+
+  it('says before reading that the card records the download, and after that it has', async () => {
+    await render(<ReadCardScreen />);
+    expect(screen.getByText(/records today on the card as its last download/)).toBeTruthy();
+    expect(screen.getByTestId('read-card-marked')).toBeTruthy();
+    expect(screen.queryByText(/newer card/)).toBeNull();
+  });
+
+  it('says when it is a newer card, and counts the parts it did not have', async () => {
+    Object.assign(mockSummary, { skippedCount: 6, secondGeneration: true });
+    await render(<ReadCardScreen />);
+    expect(screen.getByText(/This is a newer card/)).toBeTruthy();
+    expect(screen.getByText(/6 optional parts were not on this card/)).toBeTruthy();
+  });
+
+  it('warns when the card would not record the download', async () => {
+    Object.assign(mockSummary, { markedOnCard: false });
+    await render(<ReadCardScreen />);
+    expect(screen.getByTestId('read-card-not-marked')).toBeTruthy();
+    expect(screen.queryByTestId('read-card-marked')).toBeNull();
+  });
 });
 
 describe('uploading a card file to the portal', () => {

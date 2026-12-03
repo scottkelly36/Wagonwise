@@ -6,6 +6,8 @@
 
 export const DATA = 0x00;
 export const SIGNATURE = 0x01;
+export const G2_DATA = 0x02;
+export const G2_SIGNATURE = 0x03;
 export const HEADER_LENGTH = 5;
 export const MAX_RECORD = 0xffff;
 
