@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 
 import type { Activity, ActivityKind, RuleSet } from '../lib/driver-hours';
+import { addEntry, changeEntry, removeEntry } from '../lib/shift-entries';
 import { switchActivity } from '../lib/shift-log';
 
 const SHIFT_KEY = 'wagonwise.shift';
@@ -20,7 +21,24 @@ export interface ShiftStore extends Saved {
   record(kind: ActivityKind | 'finish', now?: number): Promise<void>;
   setRules(rules: RuleSet): Promise<void>;
   setExtensionsLeft(count: number): Promise<void>;
-  /** Forgets everything on this phone. */
+  /** Adds something done but not recorded. Resolves to why it could not be added, or nothing when it was. */
+  addEntry(
+    entry: { readonly kind: ActivityKind; readonly start: number; readonly end: number },
+    now?: number,
+  ): Promise<string | undefined>;
+  /** Changes the entry at `index` of `log`. Resolves to why it could not be changed, or nothing when it was. */
+  updateEntry(
+    index: number,
+    change: {
+      readonly kind: ActivityKind;
+      readonly start: number;
+      readonly end?: number | undefined;
+    },
+    now?: number,
+  ): Promise<string | undefined>;
+  /** Takes the entry at `index` of `log` out, as if it never happened. */
+  removeEntry(index: number): Promise<void>;
+  /** Forgets every recorded activity on this phone. The rules and the 10-hour-day count the driver chose stay as they are. */
   clear(): Promise<void>;
 }
 
@@ -61,6 +79,21 @@ export const useShiftStore = create<ShiftStore>((set, get) => {
     record: (kind, now = Date.now()) => save({ log: switchActivity(get().log, kind, now) }),
     setRules: (rules) => save({ rules }),
     setExtensionsLeft: (count) => save({ extensionsLeft: Math.min(2, Math.max(0, count)) }),
-    clear: () => save(DEFAULTS),
+    async addEntry(entry, now = Date.now()) {
+      const result = addEntry(get().log, entry, now);
+      if ('problem' in result) return result.problem;
+      await save({ log: result.log });
+      return undefined;
+    },
+
+    async updateEntry(index, change, now = Date.now()) {
+      const result = changeEntry(get().log, index, change, now);
+      if ('problem' in result) return result.problem;
+      await save({ log: result.log });
+      return undefined;
+    },
+
+    removeEntry: (index) => save({ log: removeEntry(get().log, index) }),
+    clear: () => save({ log: [] }),
   };
 });
