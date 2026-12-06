@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -56,8 +57,8 @@ const RULE_TEXT: Record<RuleSet, string> = {
 export default function ShiftScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { log, rules, extensionsLeft, record, setRules, setExtensionsLeft, clear } =
-    useShiftStore();
+  const router = useRouter();
+  const { log, rules, extensionsLeft, record, setRules, setExtensionsLeft } = useShiftStore();
 
   const startPreference = useHoursStartStore((s) => s.preference);
   const setStartPreference = useHoursStartStore((s) => s.setPreference);
@@ -271,11 +272,16 @@ export default function ShiftScreen() {
           yet. What you tap stays on this phone and is kept for 15 days.
         </Text>
         <TouchableOpacity
-          onPress={() => void clear()}
+          style={styles.entriesButton}
+          onPress={() => router.push('/shift-entries')}
           accessibilityRole="button"
-          testID="shift-clear"
+          testID="shift-entries"
         >
-          <Text style={styles.clear}>Clear what is recorded on this phone</Text>
+          <Text style={styles.finishText}>See and change what is recorded</Text>
+          <Text style={styles.note}>
+            Delete a wrong entry (a test route that counted as driving, say), or add one you did not
+            record.
+          </Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -323,6 +329,6 @@ function createStyles(colors: ThemeColors) {
     },
     stepText: { fontSize: 24, fontWeight: '700', color: colors.text },
     note: { fontSize: 13, color: colors.textDim },
-    clear: { fontSize: 14, color: colors.textMuted, textDecorationLine: 'underline' },
+    entriesButton: { ...cardStyle(colors), padding: 14, gap: 4, alignItems: 'center' },
   });
 }

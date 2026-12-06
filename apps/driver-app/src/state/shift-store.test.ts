@@ -44,8 +44,35 @@ it('restores a saved shift, and ignores a damaged one', async () => {
   expect(useShiftStore.getState().rules).toBe('gb_domestic');
 });
 
-it('clears everything', async () => {
+it('clears every recorded activity but keeps the rules the driver chose', async () => {
+  useShiftStore.setState({ rules: 'gb_domestic', extensionsLeft: 2 });
   await useShiftStore.getState().record('driving', 1000);
   await useShiftStore.getState().clear();
+  expect(useShiftStore.getState().log).toEqual([]);
+  expect(useShiftStore.getState()).toMatchObject({ rules: 'gb_domestic', extensionsLeft: 2 });
+  expect(setItemAsync).toHaveBeenLastCalledWith(
+    'wagonwise.shift',
+    expect.stringContaining('gb_domestic'),
+  );
+});
+
+it('adds, changes and removes entries, saving each on the phone, and says why one is refused', async () => {
+  const store = useShiftStore.getState();
+  expect(await store.addEntry({ kind: 'driving', start: 1000, end: 5000 }, 10_000)).toBeUndefined();
+  expect(await store.addEntry({ kind: 'break', start: 4000, end: 6000 }, 10_000)).toContain(
+    'overlaps',
+  );
+  expect(useShiftStore.getState().log).toEqual([{ kind: 'driving', start: 1000, end: 5000 }]);
+
+  expect(
+    await store.updateEntry(0, { kind: 'other_work', start: 1000, end: 6000 }, 10_000),
+  ).toBeUndefined();
+  expect(useShiftStore.getState().log).toEqual([{ kind: 'other_work', start: 1000, end: 6000 }]);
+  expect(setItemAsync).toHaveBeenLastCalledWith(
+    'wagonwise.shift',
+    expect.stringContaining('other_work'),
+  );
+
+  await store.removeEntry(0);
   expect(useShiftStore.getState().log).toEqual([]);
 });
