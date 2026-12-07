@@ -110,10 +110,14 @@ describe('draftEmail', () => {
     expect(draftEmail(firm(), settings({ kind: 'cold' })).body).not.toContain('[');
   });
 
-  it('states the founding terms as the playbook does, never forever', () => {
+  it('states the terms as the playbook does: £10 a vehicle with notice of a change, not a fixed term', () => {
     const d = draftEmail(firm(), settings({ kind: 'demo' })).body;
     expect(d).toContain('three free months');
-    expect(d).toContain('£10 per vehicle per month for your first year, then the standard £15');
+    expect(d).toContain(
+      "£10 per vehicle per month, with at least 30 days' notice of any price change",
+    );
+    expect(d).not.toContain('£15');
+    expect(d).not.toContain('first year');
   });
 });
 

@@ -188,7 +188,7 @@ export function draftEmail(firm: ProspectDto, settings: DraftSettings): Draft {
         body: [
           hi,
           'Thanks for your time today. We covered [what you showed, one line each].',
-          'The terms for founding firms: three free months while we set it up around how you work, then £10 per vehicle per month for your first year, then the standard £15. The driver app is free. I will put this in writing before you start.',
+          "The terms for founding firms: three free months while we set it up around how you work, then £10 per vehicle per month, with at least 30 days' notice of any price change. The driver app is free. I will put this in writing before you start.",
           availability(settings.storesLive),
           'A good first step is two or three vehicles. Shall we set up a call on [date] to add them and your drivers?',
           'Scott\nWagonWise Ltd',
