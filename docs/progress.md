@@ -83,6 +83,7 @@ change (new package, plugin or permission) needs `version` bumped and a Play bui
 - **Keys that expire or cost:** the DVSA key is revoked if unused for 90 days and its secret expires every 2 years; what3words is 1,000
   lookups a month, used only when a driver taps Find or presses SOS. Fuel prices (GOV.UK Fuel Finder) are refreshed hourly by a job in
   core: run **one core instance only**, read the data licence and terms, and show each price's age.
+- **Wagon run 2027:** plan by autumn, `wagon-run-scope.md`.
 - **Deferred, P2-M6.4c:** a reroute-alert indicator on the live map (needs reroute detection for company jobs).
 
 ## Open questions
