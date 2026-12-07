@@ -554,12 +554,60 @@
         padding-left: 20px;
         color: var(--muted);
       }
-      form#signup {
+      .register .copy ol.next {
+        list-style: none;
+        margin: 18px 0 0;
+        padding: 0;
+        display: grid;
+        gap: 12px;
+        counter-reset: next;
+      }
+      .register .copy ol.next li {
+        counter-increment: next;
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        color: var(--text);
+      }
+      .register .copy ol.next li::before {
+        content: counter(next);
+        flex: none;
+        display: flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--blue-dark);
+        color: #fff;
+        font-weight: 800;
+        font-size: 0.9rem;
+      }
+      .register .copy ol.next li span {
+        padding-top: 2px;
+      }
+      form#signup,
+      .sent {
         background: var(--card);
         border: 1px solid var(--line);
         border-radius: 28px;
         padding: clamp(20px, 4vw, 32px);
         box-shadow: 0 24px 50px -30px rgba(15, 26, 46, 0.4);
+      }
+      .sent h3 {
+        font-size: 1.35rem;
+      }
+      .sent p {
+        margin-top: 12px;
+        color: var(--muted);
+      }
+      details.more {
+        margin-top: 14px;
+      }
+      details.more summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--blue-dark);
       }
       form#signup h3 {
         font-size: 1.35rem;
@@ -902,8 +950,12 @@
                 <a class="btn ghost" href="#dashboard">See the dashboard</a>
               </div>
               <p class="note">
-                No charge and no card to start. Or <a href="#register">ask for a demo</a> first. The
-                driver app is free and out now: on iPhone from the
+                Free to try, with no card and no contract. Run it alongside what you use now, and
+                carry on only if it earns its place. Or
+                <a href="mailto:support@wagon-wise.co.uk?subject=A%20demo%20of%20WagonWise"
+                  >ask for a demo</a
+                >
+                first. The driver app is free and out now: on iPhone from the
                 <a href="https://apps.apple.com/gb/app/id6827935469">App Store</a> and on Android
                 from
                 <a href="https://play.google.com/store/apps/details?id=com.wagonwise.driverapp"
@@ -1390,12 +1442,25 @@
               "
               >For haulage firms</span
             >
-            <h2 style="margin-top: 10px">Start your free trial, or ask for a demo</h2>
+            <h2 style="margin-top: 10px">Start your free trial</h2>
             <p>
-              Tell us about your firm and we will email you a link to start your free trial straight
-              away: open it, press the button, and choose a password. Or ask us for a demo with
-              example data first. No charge, no card and no obligation.
+              Free to try, with no card and no obligation. Use it alongside what you run now, and
+              carry on only if it earns its place.
             </p>
+            <ol class="next" aria-label="What happens next">
+              <li>
+                <span>Enter your email and send the form.</span>
+              </li>
+              <li>
+                <span>We email you a link. Open it and press <b>Start my trial</b>.</span>
+              </li>
+              <li>
+                <span
+                  >A second email lets you choose a password and sign in. Your trial has room for 5
+                  vehicles to start with.</span
+                >
+              </li>
+            </ol>
             <ul>
               <li>Launch offer: £10 per vehicle, per month, for your first three years.</li>
               <li>The first firms we set up also get three free months.</li>
@@ -1407,8 +1472,20 @@
               <li>The driver app is free, and out now on iPhone and Android.</li>
             </ul>
             <p>
-              Questions, or want to talk it through? Email
+              Prefer to see it first?
+              <a href="mailto:support@wagon-wise.co.uk?subject=A%20demo%20of%20WagonWise"
+                >Ask us for a demo</a
+              >
+              with example data. Other questions? Email
               <a href="mailto:support@wagon-wise.co.uk">support@wagon-wise.co.uk</a>.
+            </p>
+          </div>
+
+          <div id="sent" class="sent" role="status" hidden>
+            <h3>Check your email</h3>
+            <p id="sent-text"></p>
+            <p>
+              Wrong address? <button id="sent-again" class="link" type="button">Use another</button>
             </p>
           </div>
 
@@ -1424,32 +1501,35 @@
               maxlength="254"
             />
             <div id="email-fix" class="msg bad" role="alert" hidden></div>
-            <label for="name">Name <span class="hint">(optional)</span></label>
-            <input id="name" name="name" type="text" autocomplete="name" maxlength="80" />
             <label for="role">I am</label>
             <select id="role" name="role" required>
               <option value="company" selected>Running a fleet or haulage firm</option>
               <option value="both">Both: I drive and run the firm</option>
               <option value="other">Something else</option>
             </select>
-            <div id="firm">
-              <label for="company">Company <span class="hint">(optional)</span></label>
-              <input
-                id="company"
-                name="company"
-                type="text"
-                autocomplete="organization"
-                maxlength="120"
-              />
-              <label for="fleet">How many vehicles? <span class="hint">(optional)</span></label>
-              <select id="fleet" name="fleetSize">
-                <option value="">Prefer not to say</option>
-                <option value="1-5">1 to 5</option>
-                <option value="6-15">6 to 15</option>
-                <option value="16-40">16 to 40</option>
-                <option value="40+">More than 40</option>
-              </select>
-            </div>
+            <details class="more">
+              <summary>Tell us about your firm <span class="hint">(optional)</span></summary>
+              <label for="name">Name <span class="hint">(optional)</span></label>
+              <input id="name" name="name" type="text" autocomplete="name" maxlength="80" />
+              <div id="firm">
+                <label for="company">Company <span class="hint">(optional)</span></label>
+                <input
+                  id="company"
+                  name="company"
+                  type="text"
+                  autocomplete="organization"
+                  maxlength="120"
+                />
+                <label for="fleet">How many vehicles? <span class="hint">(optional)</span></label>
+                <select id="fleet" name="fleetSize">
+                  <option value="">Prefer not to say</option>
+                  <option value="1-5">1 to 5</option>
+                  <option value="6-15">6 to 15</option>
+                  <option value="16-40">16 to 40</option>
+                  <option value="40+">More than 40</option>
+                </select>
+              </div>
+            </details>
             <div class="trap" aria-hidden="true">
               <label for="website">Leave this empty</label>
               <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
@@ -1626,13 +1706,15 @@
             document.dispatchEvent(new Event('wagonwise:signup-sent'));
             $('signup').reset();
             $('firm').hidden = !['company', 'both'].includes($('role').value);
-            show(
-              result,
-              isFirm
-                ? 'Thank you. We have emailed you a link: open it and press Start my trial. It can take a minute to arrive, so check your spam folder if it does not.'
-                : 'Thank you. We will email you.',
-              true,
-            );
+            result.hidden = true;
+            $('sent-text').textContent = isFirm
+              ? 'We have sent a link to ' +
+                email +
+                '. Open it and press Start my trial, and a second email will let you choose a password. They can take a minute to arrive, so check your spam folder if they do not.'
+              : 'Thank you. We will email you.';
+            $('signup').hidden = true;
+            $('sent').hidden = false;
+            $('sent').scrollIntoView({ block: 'center' });
           } else if (response.status === 429) {
             show(
               result,
@@ -1651,6 +1733,12 @@
         } finally {
           $('submit').disabled = false;
         }
+      });
+
+      $('sent-again').addEventListener('click', () => {
+        $('sent').hidden = true;
+        $('signup').hidden = false;
+        $('email').focus();
       });
 
       $('show-remove').addEventListener('click', () => {
