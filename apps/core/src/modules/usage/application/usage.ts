@@ -113,8 +113,23 @@ export interface SiteSummary {
   readonly windowDays: number;
   readonly views: readonly { readonly page: string; readonly views: number }[];
   readonly videoPlays: number;
-  readonly sources: readonly { readonly source: string; readonly views: number }[];
+  readonly sources: readonly {
+    readonly source: string;
+    readonly views: number;
+    /** The sign-up steps taken on pages opened from this source. */
+    readonly clicked: number;
+    readonly started: number;
+    readonly sent: number;
+  }[];
   readonly campaigns: readonly { readonly campaign: string; readonly views: number }[];
+  /** The sign-up steps in all, across every source. */
+  readonly steps: { readonly clicked: number; readonly started: number; readonly sent: number };
+  /** Counted from the sign-ups themselves: registered, emailed a trial link, and trials started. Nobody is named. */
+  readonly selfServe: {
+    readonly registered: number;
+    readonly linksSent: number;
+    readonly trialsStarted: number;
+  };
 }
 
 /** The headline figures: who uses the app, how far drivers get, and how many firms. */

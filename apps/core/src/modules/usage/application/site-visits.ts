@@ -1,10 +1,13 @@
 import type { Clock } from '../../../shared/ports/clock.js';
 import type { IdGenerator } from '../../../shared/ports/id-generator.js';
 
-/** One counted visit to the website. Nothing in it identifies a person. */
+/** What the website counts: a page opened, the video played, and three steps towards signing up. */
+export type SiteVisitKind = 'view' | 'video_play' | 'cta_click' | 'form_start' | 'signup_sent';
+
+/** One counted visit (or step) on the website. Nothing in it identifies a person. */
 export interface SiteVisit {
   readonly id: string;
-  readonly kind: 'view' | 'video_play';
+  readonly kind: SiteVisitKind;
   readonly page: string;
   readonly source: string | undefined;
   readonly campaign: string | undefined;
@@ -26,7 +29,7 @@ export interface SiteVisitDeps {
 export async function recordSiteVisit(
   deps: SiteVisitDeps,
   input: {
-    readonly kind: 'view' | 'video_play';
+    readonly kind: SiteVisitKind;
     readonly page: string;
     readonly source?: string | undefined;
     readonly campaign?: string | undefined;

@@ -110,12 +110,25 @@ export type FlowsReportDto = z.infer<typeof flowsReportSchema>;
 export const SITE_PAGES = ['/', '/for-hauliers/', '/privacy/', '/delete-account/'] as const;
 
 /**
- * `POST /signups/visits` from the website (no account, no cookie): a page was opened, or the For hauliers video was played. Where
- * the visitor came from is only a short source name (a `utm_source`, or the referring site's host) and a campaign name; no address,
- * no IP, nothing that identifies a person is kept.
+ * What the website counts: a page opened, the For hauliers video played, and three steps towards signing up (a start-trial button
+ * pressed, the form started, the form sent). Each is sent at most once for each page opened.
+ */
+export const SITE_VISIT_KINDS = [
+  'view',
+  'video_play',
+  'cta_click',
+  'form_start',
+  'signup_sent',
+] as const;
+export type SiteVisitKind = (typeof SITE_VISIT_KINDS)[number];
+
+/**
+ * `POST /signups/visits` from the website (no account, no cookie): a page was opened, the For hauliers video was played, or a step
+ * towards signing up was taken. Where the visitor came from is only a short source name (a `utm_source`, or the referring site's
+ * host) and a campaign name; no address, no IP, nothing that identifies a person is kept, and a step is never tied to the sign-up.
  */
 export const siteVisitRequestSchema = z.object({
-  kind: z.enum(['view', 'video_play']),
+  kind: z.enum(SITE_VISIT_KINDS),
   page: z.enum(SITE_PAGES),
   source: z
     .string()
@@ -137,9 +150,21 @@ export const siteReportSchema = z.object({
   windowDays: count,
   views: z.array(z.object({ page: z.string(), views: count })),
   videoPlays: count,
-  /** Most first; "direct" when there was no source. */
-  sources: z.array(z.object({ source: z.string(), views: count })),
+  /** Most first; "direct" when there was no source. `clicked`, `started` and `sent` are the sign-up steps from the same source. */
+  sources: z.array(
+    z.object({
+      source: z.string(),
+      views: count,
+      clicked: count.optional(),
+      started: count.optional(),
+      sent: count.optional(),
+    }),
+  ),
   campaigns: z.array(z.object({ campaign: z.string(), views: count })),
+  /** The sign-up steps in all, from the website's counts (every source, not only the top ten). */
+  steps: z.object({ clicked: count, started: count, sent: count }).optional(),
+  /** From the sign-ups themselves, as counts: registered, emailed a trial link, and trials started, in the same window. */
+  selfServe: z.object({ registered: count, linksSent: count, trialsStarted: count }).optional(),
 });
 export type SiteReportDto = z.infer<typeof siteReportSchema>;
 

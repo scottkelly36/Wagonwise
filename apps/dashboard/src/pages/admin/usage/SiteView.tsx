@@ -1,6 +1,6 @@
 import type { SiteReportDto } from '@wagonwise/contracts/usage';
 import { HomeRows } from '../../../components/HomeParts';
-import { percentOf } from '../../../lib/usage';
+import { percentOf, selfServeRows, signUpSteps } from '../../../lib/usage';
 import { useUsageSection } from '../../../hooks/use-usage-section';
 import { ViewState } from './shared';
 
@@ -28,6 +28,22 @@ function Website({ site }: { site: SiteReportDto }) {
           Counted without cookies: a view is one opening of a page, not one person.
         </p>
       </section>
+      {site.steps === undefined ? null : (
+        <section className="home-panel">
+          <h2>Interest in the free trial, last {site.windowDays} days</h2>
+          <HomeRows
+            rows={[...signUpSteps(site), ...selfServeRows(site)].map((r) => ({
+              ...r,
+              tone: 'quiet' as const,
+            }))}
+          />
+          <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
+            The first four lines are counted on the website, once for each page opened, so a page
+            opened twice counts twice. The last three are counted from the sign-ups themselves. The
+            two are never matched: nobody is named, and no step is tied to a person.
+          </p>
+        </section>
+      )}
       <section className="home-panel">
         <h2>Where website visits came from</h2>
         {site.sources.length === 0 ? (
@@ -36,7 +52,11 @@ function Website({ site }: { site: SiteReportDto }) {
           <HomeRows
             rows={site.sources.map((s) => ({
               label: s.source === 'direct' ? 'Typed in or a bookmark' : s.source,
-              value: `${s.views} (${percentOf(s.views, total)})`,
+              value:
+                `${s.views} (${percentOf(s.views, total)})` +
+                (s.clicked || s.started || s.sent
+                  ? `, pressed ${s.clicked ?? 0}, started ${s.started ?? 0}, sent ${s.sent ?? 0}`
+                  : ''),
               tone: 'quiet' as const,
             }))}
           />

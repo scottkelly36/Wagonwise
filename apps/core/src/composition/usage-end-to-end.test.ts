@@ -530,15 +530,39 @@ describe('usage end to end (real RLS, real scopes)', () => {
 
     it('records views and video plays, reports them by page, source and campaign, and refuses anything off the lists', async () => {
       await ownerPool.query(`delete from usage.site_visits`);
+      // Sign-ups, counted as rows only: three this week (two emailed a link, one started a trial) and one long ago.
+      await ownerPool.query(`delete from signups.testers`);
+      const tester = (n: number, created: string, linked: boolean, trial: boolean) =>
+        ownerPool.query(
+          `insert into signups.testers (id, email, role, consented_at, created_at, trial_token_expires_at, trial_started_at, trial_company_id)
+           values ($1, $2, 'company', $3, $3, $4, $5, $6)`,
+          [
+            id(n),
+            `t${n}@example.test`,
+            created,
+            linked ? hoursAgo(-24) : null,
+            trial ? hoursAgo(1) : null,
+            trial ? ACME : null,
+          ],
+        );
+      await tester(96, hoursAgo(5), true, true);
+      await tester(97, hoursAgo(30), true, false);
+      await tester(98, hoursAgo(50), false, false);
+      await tester(99, hoursAgo(20 * 24), true, false);
       for (const p of [
         { kind: 'view', page: '/for-hauliers/', source: 'Facebook', campaign: 'referral-nov' },
         { kind: 'view', page: '/for-hauliers/', source: 'facebook' },
         { kind: 'view', page: '/' },
         { kind: 'video_play', page: '/for-hauliers/' },
+        { kind: 'cta_click', page: '/for-hauliers/', source: 'facebook' },
+        { kind: 'form_start', page: '/for-hauliers/', source: 'facebook' },
+        { kind: 'signup_sent', page: '/for-hauliers/', source: 'facebook' },
+        { kind: 'cta_click', page: '/for-hauliers/' },
       ]) {
         expect((await visit(p)).statusCode).toBe(204);
       }
       expect((await visit({ kind: 'view', page: '/admin/' })).statusCode).toBe(400);
+      expect((await visit({ kind: 'email_typed', page: '/' })).statusCode).toBe(400);
       expect(
         (await visit({ kind: 'view', page: '/', source: 'someone@example.com' })).statusCode,
       ).toBe(400);
@@ -565,10 +589,12 @@ describe('usage end to end (real RLS, real scopes)', () => {
         ],
         videoPlays: 1,
         sources: [
-          { source: 'facebook', views: 2 },
-          { source: 'direct', views: 1 },
+          { source: 'facebook', views: 2, clicked: 1, started: 1, sent: 1 },
+          { source: 'direct', views: 1, clicked: 1, started: 0, sent: 0 },
         ],
         campaigns: [{ campaign: 'referral-nov', views: 1 }],
+        steps: { clicked: 2, started: 1, sent: 1 },
+        selfServe: { registered: 3, linksSent: 2, trialsStarted: 1 },
       });
     });
 

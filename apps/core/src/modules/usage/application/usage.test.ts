@@ -71,6 +71,8 @@ function recordingReader(asked: UsageSection[]): UsageReader {
         videoPlays: 0,
         sources: [],
         campaigns: [],
+        steps: { clicked: 0, started: 0, sent: 0 },
+        selfServe: { registered: 0, linksSent: 0, trialsStarted: 0 },
       });
     },
   };
