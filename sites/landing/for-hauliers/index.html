@@ -985,6 +985,13 @@
               having.</span
             >
           </div>
+          <div style="grid-column: 1 / -1">
+            <b>Tachograph downloads slipping?</b>
+            <span
+              >See when each driver card and vehicle unit download is due, with a copy of every file
+              kept in one place.</span
+            >
+          </div>
         </div>
 
         <section class="portal" id="dashboard" aria-labelledby="portal-title">
@@ -1004,6 +1011,9 @@
             <button type="button" role="tab" aria-selected="false" data-i="4">Maintenance</button>
             <button type="button" role="tab" aria-selected="false" data-i="5">
               Vehicle checks
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-i="6">
+              Tachograph files
             </button>
           </div>
           <div
@@ -1048,6 +1058,15 @@
               <span
                 >Price, wages, fuel and running costs on every job, with a look at the months
                 ahead.</span
+              >
+            </div>
+            <div style="grid-column: 1 / -1">
+              <b>Tachograph downloads, in one place</b>
+              <span
+                >A driver can send their driver card file from the app, or you can upload any file
+                yourself. WagonWise keeps each one exactly as it was downloaded, for as long as you
+                choose, and shows when the next download is due: every 28 days for a driver card and
+                every 90 days for a vehicle unit. The driver is reminded before it is late.</span
               >
             </div>
           </div>
@@ -1309,6 +1328,16 @@
             </p>
           </details>
           <details>
+            <summary>Can my drivers send you their tachograph files?</summary>
+            <p>
+              Yes, once you switch it on in the dashboard. A driver picks their driver card file in
+              the app and sends it to your firm, or you upload a file yourself. WagonWise keeps it
+              exactly as it was downloaded, for the time you choose, and shows when the next
+              download is due. You still have to make the downloads, and the tachograph is still the
+              legal record.
+            </p>
+          </details>
+          <details>
             <summary>Does WagonWise make us compliant?</summary>
             <p>
               No. It helps you keep checks, defects and maintenance dates in one place, but you stay
@@ -1528,6 +1557,12 @@
           'Vehicle checks',
           'The daily walk-round checks drivers do on their phones, with any defects sent straight to the office.',
           'The walk-round check results page, one line per vehicle check.',
+        ],
+        [
+          'tachograph',
+          'Tachograph files',
+          'Copies of driver card and vehicle unit downloads, kept as they were downloaded, with when the next one is due.',
+          'The tachograph files page: a driver card and a vehicle unit with the date of the last download, when the next is due and whether it is due soon.',
         ],
       ];
       document.querySelectorAll('.tabs button').forEach((button) => {
