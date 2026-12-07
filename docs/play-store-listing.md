@@ -182,7 +182,7 @@ title changes. Changing it needs no new build.)
 **Short description (68 of 80 characters):**
 HGV sat nav with low bridge warnings, hazard alerts and safe parking
 
-**Full description (2313 of 4,000 characters; sections in capitals and bullets, because Play shows no formatting):**
+**Full description (2439 of 4,000 characters; sections in capitals and bullets, because Play shows no formatting):**
 
 > WagonWise is an HGV sat nav that plans routes for your lorry, not a car. Save your vehicle's height, width, length and weight once, and get directions that keep clear of low bridges and roads you cannot use, with warnings for hazards ahead.
 >
@@ -213,6 +213,7 @@ HGV sat nav with low bridge warnings, hazard alerts and safe parking
 >
 > - Accept jobs from your company, follow the stops, and take proof-of-delivery photos.
 > - Do your walk-round vehicle checks in the app.
+> - Send your tachograph driver card file to your company from the app, when you choose to and your company has switched it on.
 > - Your company sees where you are only while you are on one of its jobs.
 > - An SOS button tells your company where you are so they can ring you. It does not call the emergency services: use Call 999 for that.
 >
