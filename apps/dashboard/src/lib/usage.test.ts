@@ -10,7 +10,9 @@ import {
   fromFirstJoin,
   percentOf,
   retentionCells,
+  selfServeRows,
   shortDay,
+  signUpSteps,
   withShare,
 } from './usage';
 
@@ -141,4 +143,36 @@ it('labels a version with the day its over-the-air update was published', () => 
   expect(versionLabel('1.2.1', '2026-11-18')).toBe('1.2.1 · 18 Nov');
   expect(versionLabel('1.2.1', null)).toBe('1.2.1 · no date');
   expect(versionLabel('1.3.0', undefined)).toBe('1.3.0 · no date');
+});
+
+describe('signUpSteps and selfServeRows', () => {
+  const views = [
+    { page: '/for-hauliers/', views: 40 },
+    { page: '/', views: 10 },
+  ];
+  it('shows each website step as a share of the For hauliers openings', () => {
+    expect(signUpSteps({ views, steps: { clicked: 10, started: 4, sent: 2 } })).toEqual([
+      { label: 'For hauliers page opened', value: '40' },
+      { label: 'Pressed a start-trial button', value: '10 (25%)' },
+      { label: 'Started the form', value: '4 (10%)' },
+      { label: 'Sent the form', value: '2 (5%)' },
+    ]);
+  });
+  it('copes with no openings, and says nothing when the server does not count steps', () => {
+    expect(signUpSteps({ views: [], steps: { clicked: 1, started: 0, sent: 0 } })[1]).toEqual({
+      label: 'Pressed a start-trial button',
+      value: '1 (0%)',
+    });
+    expect(signUpSteps({ views })).toEqual([]);
+    expect(selfServeRows({})).toEqual([]);
+  });
+  it('shows registered, trial links emailed and trials started, each against the step before', () => {
+    expect(selfServeRows({ selfServe: { registered: 8, linksSent: 6, trialsStarted: 3 } })).toEqual(
+      [
+        { label: 'Registered', value: '8' },
+        { label: 'Emailed a trial link', value: '6 (75%)' },
+        { label: 'Started their trial', value: '3 (50%)' },
+      ],
+    );
+  });
 });

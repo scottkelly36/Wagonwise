@@ -1,3 +1,5 @@
+import type { SiteReportDto } from '@wagonwise/contracts/usage';
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -144,4 +146,36 @@ export function seconds(s: number | null): string {
  *  to say: the store version alone stays the same across over-the-air releases. */
 export function versionLabel(appVersion: string, updateDate: string | null | undefined): string {
   return `${appVersion} · ${updateDate === null || updateDate === undefined ? 'no date' : shortDay(updateDate)}`;
+}
+
+/**
+ * The website's steps towards signing up, as rows for the Website panel: the For hauliers page opened, then each step with its share of
+ * those openings. Nothing when the server is too old to count the steps. Counts only: no step is tied to a person.
+ */
+export function signUpSteps(site: Pick<SiteReportDto, 'views' | 'steps'>): {
+  label: string;
+  value: string;
+}[] {
+  if (site.steps === undefined) return [];
+  const opened = site.views.find((v) => v.page === '/for-hauliers/')?.views ?? 0;
+  return [
+    { label: 'For hauliers page opened', value: String(opened) },
+    { label: 'Pressed a start-trial button', value: withShare(site.steps.clicked, opened) },
+    { label: 'Started the form', value: withShare(site.steps.started, opened) },
+    { label: 'Sent the form', value: withShare(site.steps.sent, opened) },
+  ];
+}
+
+/** Of the sign-ups themselves in the same window: registered, emailed a trial link, trial started. Nothing for an old server. */
+export function selfServeRows(site: Pick<SiteReportDto, 'selfServe'>): {
+  label: string;
+  value: string;
+}[] {
+  const s = site.selfServe;
+  if (s === undefined) return [];
+  return [
+    { label: 'Registered', value: String(s.registered) },
+    { label: 'Emailed a trial link', value: withShare(s.linksSent, s.registered) },
+    { label: 'Started their trial', value: withShare(s.trialsStarted, s.linksSent) },
+  ];
 }

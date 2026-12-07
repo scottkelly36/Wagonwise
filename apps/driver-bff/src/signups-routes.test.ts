@@ -75,6 +75,31 @@ describe('website visits', () => {
     });
   });
 
+  it('forwards a step towards signing up, and refuses a step that is not on the list', async () => {
+    const { app, coreClient } = buildApp();
+    coreClient.nextResponse = { status: 204, body: undefined };
+    for (const kind of ['cta_click', 'form_start', 'signup_sent']) {
+      const ok = await app.inject({
+        method: 'POST',
+        url: '/signups/visits',
+        payload: { kind, page: '/for-hauliers/', source: 'linkedin' },
+      });
+      expect(ok.statusCode).toBe(204);
+    }
+    expect(coreClient.calls.map((c) => (c.body as { kind: string }).kind)).toEqual([
+      'cta_click',
+      'form_start',
+      'signup_sent',
+    ]);
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/signups/visits',
+      payload: { kind: 'email_typed', page: '/for-hauliers/' },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(coreClient.calls).toHaveLength(3);
+  });
+
   it('refuses a page that is not counted, without calling core', async () => {
     const { app, coreClient } = buildApp();
     const response = await app.inject({

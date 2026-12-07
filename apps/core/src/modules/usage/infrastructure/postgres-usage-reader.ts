@@ -428,11 +428,32 @@ export class PostgresUsageReader implements UsageReader {
     const plays = await sql<{ plays: number }>`
       select count(*)::int as plays from usage.site_visits
       where at >= ${since} and kind = 'video_play'`.execute(db);
-    const sources = await sql<{ source: string; views: number }>`
-      select coalesce(source, 'direct') as source, count(*)::int as views from usage.site_visits
-      where at >= ${since} and kind = 'view' group by 1 order by views desc, source limit 10`.execute(
-      db,
-    );
+    const sources = await sql<{
+      source: string;
+      views: number;
+      clicked: number;
+      started: number;
+      sent: number;
+    }>`
+      select coalesce(source, 'direct') as source,
+             count(*) filter (where kind = 'view')::int as views,
+             count(*) filter (where kind = 'cta_click')::int as clicked,
+             count(*) filter (where kind = 'form_start')::int as started,
+             count(*) filter (where kind = 'signup_sent')::int as sent
+      from usage.site_visits
+      where at >= ${since} and kind in ('view', 'cta_click', 'form_start', 'signup_sent')
+      group by 1 order by views desc, sent desc, source limit 10`.execute(db);
+    const steps = await sql<{ clicked: number; started: number; sent: number }>`
+      select count(*) filter (where kind = 'cta_click')::int as clicked,
+             count(*) filter (where kind = 'form_start')::int as started,
+             count(*) filter (where kind = 'signup_sent')::int as sent
+      from usage.site_visits where at >= ${since}`.execute(db);
+    // Counts of rows only (migrations 0058, 0105, 0107): nobody is named, and the website's counts are never matched to a sign-up.
+    const selfServe = await sql<{ registered: number; links: number; trials: number }>`
+      select count(*) filter (where created_at >= ${since})::int as registered,
+             count(*) filter (where created_at >= ${since} and trial_token_expires_at is not null)::int as links,
+             count(*) filter (where trial_started_at >= ${since} and trial_company_id is not null)::int as trials
+      from signups.testers`.execute(db);
     const campaigns = await sql<{ campaign: string; views: number }>`
       select campaign, count(*)::int as views from usage.site_visits
       where at >= ${since} and kind = 'view' and campaign is not null
@@ -443,6 +464,12 @@ export class PostgresUsageReader implements UsageReader {
       videoPlays: plays.rows[0]?.plays ?? 0,
       sources: sources.rows,
       campaigns: campaigns.rows,
+      steps: steps.rows[0] ?? { clicked: 0, started: 0, sent: 0 },
+      selfServe: {
+        registered: selfServe.rows[0]?.registered ?? 0,
+        linksSent: selfServe.rows[0]?.links ?? 0,
+        trialsStarted: selfServe.rows[0]?.trials ?? 0,
+      },
     };
   }
 }

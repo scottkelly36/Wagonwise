@@ -1618,6 +1618,8 @@
           if (response.status === 204) {
             // A firm is emailed a link that starts its own trial; a driver is just thanked.
             const isFirm = $('role').value !== 'driver';
+            // site-visit.js counts the step (nothing about the sign-up goes with it).
+            document.dispatchEvent(new Event('wagonwise:signup-sent'));
             $('signup').reset();
             $('firm').hidden = !['company', 'both'].includes($('role').value);
             show(

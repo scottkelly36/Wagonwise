@@ -144,6 +144,7 @@ describe('runMigrations', () => {
       '0112_tachograph_card_activity.sql',
       '0113_tachograph_driver_rules.sql',
       '0114_driver_vehicle_assignment.sql',
+      '0115_site_visit_steps.sql',
     ]);
 
     const { rows: schemas } = await pool.query<{ schema_name: string }>(
@@ -371,6 +372,7 @@ describe('runMigrations', () => {
       '0112_tachograph_card_activity.sql',
       '0113_tachograph_driver_rules.sql',
       '0114_driver_vehicle_assignment.sql',
+      '0115_site_visit_steps.sql',
     ]);
   });
 });
