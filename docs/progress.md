@@ -13,7 +13,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 ## Status (2026-11-11; the newest work is in the sections below, from 2026-11-25)
 
 - **Live.** The driver app (free, no ads) has been on the App Store and Google Play since **8 November 2026**. The fleet portal is
-  £15 per vehicle per month; launch offer £10 per vehicle, fixed for three years, first firms three months free (`sales-playbook.md`).
+  £10 per vehicle per month with 30 days notice of any change, first firms about three months free (`sales-playbook.md`).
   Company: WagonWise Ltd, no. 17530209, registered office 5 Portland Terrace, Hexham NE46 3DT; support@wagon-wise.co.uk.
 - **First 24 hours** (usage page): 293 accounts, 178 chose a vehicle, 132 planned a route, 95 started a trip, 10 came back on a second day. The vehicle step was the drop, which is why presets were built.
 - **What the product is:** driver app (routing for the vehicle's size and weight, hazards, parking, fuel, hours, checks, SOS, jobs)

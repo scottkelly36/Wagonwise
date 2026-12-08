@@ -116,7 +116,7 @@ your company. You must handle it as in 4.4.
 
 ## 6. Charges
 
-6.1 After the trial we charge [£10] per vehicle per month [founding rate; £15 standard], for each vehicle that is given a job or has a
+6.1 After the trial we charge [£10] per vehicle per month, for each vehicle that is given a job or has a
 walk-round check in that month, for the whole month. A vehicle first used in the last 7 days of a month is charged from the next month it
 is used in. An idle vehicle costs nothing. Prices exclude VAT where VAT applies.
 
