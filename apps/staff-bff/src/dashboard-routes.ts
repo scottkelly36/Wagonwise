@@ -137,6 +137,7 @@ import {
   entryIdParamsSchema,
   importRequestSchema,
   prospectIdParamsSchema,
+  sendEmailRequestSchema,
   updateProspectRequestSchema,
 } from '@wagonwise/contracts/sales';
 import {
@@ -622,6 +623,14 @@ const FORWARDS: readonly Forward[] = [
     body: addEntryRequestSchema,
   },
   { method: 'DELETE', path: '/staff/sales/entries/:id', params: entryIdParamsSchema },
+  // Sends one email from the notebook through WagonWise's Zoho mailbox, after core checks the firm may be emailed (WagonWise staff only).
+  { method: 'GET', path: '/staff/sales/email-status', params: noParams },
+  {
+    method: 'POST',
+    path: '/staff/sales/prospects/:id/send-email',
+    params: prospectIdParamsSchema,
+    body: sendEmailRequestSchema,
+  },
   { method: 'POST', path: '/staff/sales/import', params: noParams, body: importRequestSchema },
   // Drivers recommending WagonWise to their firm: the list, a code lookup, recording a firm, and moving one on (WagonWise staff only; core decides).
   { method: 'GET', path: '/staff/referrals', params: noParams },

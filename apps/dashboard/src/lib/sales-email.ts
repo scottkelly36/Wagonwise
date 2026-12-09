@@ -201,3 +201,51 @@ export function draftEmail(firm: ProspectDto, settings: DraftSettings): Draft {
 export function mailtoLink(to: string, draft: Draft): string {
   return `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@')}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
 }
+
+/** Why core would not send, in words for the person pressing Send. `detail` is core's `reason` or `field`. */
+export function sendRefusalMessage(tag: string, detail: string | undefined): string {
+  switch (tag) {
+    case 'NotConfigured':
+      return 'Sending is not switched on yet. Copy the email or open it in your mail app.';
+    case 'OptedOut':
+      return 'They asked not to be contacted. Nothing was sent.';
+    case 'DailyCapReached':
+      return 'You have reached the daily limit for sales emails. Try again tomorrow. Nothing was sent.';
+    case 'SendFailed':
+      return 'The mail server did not take the email, so nothing was sent or logged. Try again in a minute.';
+    case 'InvalidEmail':
+      return (
+        {
+          subject: 'Add a subject. Nothing was sent.',
+          body: 'The email is empty. Nothing was sent.',
+          placeholder: 'There is still a [bracket] to fill in. Nothing was sent.',
+          opt_out:
+            'A first email must say how to say no: keep the line that says "If you would rather I did not get in touch again…". Nothing was sent.',
+        }[detail ?? ''] ?? 'Check the email. Nothing was sent.'
+      );
+    case 'NotAllowed':
+      return (
+        {
+          not_a_limited_company:
+            'Only limited companies may be cold emailed. A sole trader or partnership is phone only.',
+          no_email: 'There is no valid mailbox saved for this firm. Add one with Edit details.',
+          not_interested: 'They said they are not interested. Nothing was sent.',
+          already_emailed: 'A first email has already gone to them. Send a follow-up instead.',
+          no_first_email: 'There is no first email to follow up. Send the first email first.',
+          they_replied:
+            'They have replied, so a follow-up would be a nuisance. Reply to them yourself.',
+          already_followed_up:
+            'That follow-up has already gone to them. Nothing more is sent by the notebook.',
+          too_soon: 'An email went to them in the last six days. Wait a little longer.',
+          no_conversation_yet:
+            'This email is for a firm you have already talked to. Log the conversation first.',
+          busy: 'An email to them is already being sent.',
+        }[detail ?? ''] ?? 'This firm cannot be emailed now. Nothing was sent.'
+      );
+    default:
+      return 'The email could not be sent. Nothing was sent.';
+  }
+}
+
+/** A bracket left in the words, such as "[date]": core refuses it, so the button says so first. */
+export const hasPlaceholder = (text: string): boolean => /\[[^\]\n]+\]/.test(text);

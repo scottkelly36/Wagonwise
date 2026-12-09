@@ -16,7 +16,11 @@ import {
   createReferralsModule,
   type UntypedDb as ReferralsUntypedDb,
 } from '../modules/referrals/api.js';
-import { createSalesModule, type UntypedDb as SalesUntypedDb } from '../modules/sales/api.js';
+import {
+  createSalesModule,
+  ZohoSalesMailer,
+  type UntypedDb as SalesUntypedDb,
+} from '../modules/sales/api.js';
 import { createSignupsModule, type UntypedDb as SignupsUntypedDb } from '../modules/signups/api.js';
 import { createCostingModule, type UntypedDb as CostingUntypedDb } from '../modules/costing/api.js';
 import { createHoursModule, type UntypedDb as HoursUntypedDb } from '../modules/hours/api.js';
@@ -725,6 +729,9 @@ export function composeCore(
     clock,
     dataScopes,
     callers: { getCaller: staffCaller },
+    // The Send button is on only when the Zoho mailbox is set up.
+    mailer: config.salesMail === undefined ? undefined : new ZohoSalesMailer(config.salesMail),
+    dailyEmailCap: config.salesEmailDailyCap,
   });
   // Notes from WagonWise to its drivers about what has changed in the app: written by WagonWise staff, the newest shown once in the driver app.
   const announcements = createAnnouncementsModule({

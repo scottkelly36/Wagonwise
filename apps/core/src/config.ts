@@ -188,6 +188,18 @@ const envSchema = z.object({
   // Optional: where a reply to any email we send goes (the `Reply-To` header). The sender is a no-reply address, so set this to the
   // support inbox (support@wagon-wise.co.uk): otherwise a reply to the tester emails ("just reply to this email") is read by nobody.
   RESEND_REPLY_TO: z.string().min(1).optional(),
+  // Optional pair: the mailbox WagonWise's own sales emails are sent from (the sales notebook's Send button), over Zoho Mail's SMTP.
+  // Both unset means the Send button is off and drafts are copied or opened by hand. ZOHO_PASSWORD is an application-specific
+  // password from the Zoho account's Security page, never the account password. Nothing else in WagonWise sends through this.
+  ZOHO_USER: z.string().min(3).optional(),
+  ZOHO_PASSWORD: z.string().min(1).optional(),
+  // Zoho's server for the account's data centre: smtp.zoho.eu (the EU one, which UK accounts use), smtp.zoho.com, smtp.zoho.in, …
+  ZOHO_SMTP_HOST: z.string().min(1).default('smtp.zoho.eu'),
+  // The name shown beside the address on a sales email.
+  ZOHO_FROM_NAME: z.string().min(1).default('WagonWise'),
+  // At most this many sales emails in any 24 hours, however many are asked for: Zoho slows or locks a mailbox that sends too much,
+  // and a cold email that is flagged as spam harms every later one.
+  SALES_EMAIL_DAILY_CAP: z.coerce.number().int().min(1).max(200).default(20),
   // How often the in-process outbox poller checks for pending events (decision 5, M1). 2s is
   // fast enough that a Phase 1 tester never notices the delay, without hammering the database
   // between polls.
@@ -281,6 +293,16 @@ export interface Config {
   readonly stripe: { readonly secretKey: string; readonly webhookSecret: string } | undefined;
   readonly resendFromEmail: string | undefined;
   readonly resendReplyTo: string | undefined;
+  /** The Zoho mailbox sales emails go out from: undefined unless both its user and password are set (the Send button is then off). */
+  readonly salesMail:
+    | {
+        readonly user: string;
+        readonly password: string;
+        readonly host: string;
+        readonly fromName: string;
+      }
+    | undefined;
+  readonly salesEmailDailyCap: number;
   readonly outboxPollIntervalMs: number;
   readonly weatherPollIntervalMs: number;
   readonly hazardExpiryIntervalMs: number;
@@ -424,6 +446,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
         : { secretKey: values.STRIPE_SECRET_KEY, webhookSecret: values.STRIPE_WEBHOOK_SECRET },
     resendFromEmail: values.RESEND_FROM_EMAIL,
     resendReplyTo: values.RESEND_REPLY_TO,
+    salesMail:
+      values.ZOHO_USER === undefined || values.ZOHO_PASSWORD === undefined
+        ? undefined
+        : {
+            user: values.ZOHO_USER,
+            password: values.ZOHO_PASSWORD,
+            host: values.ZOHO_SMTP_HOST,
+            fromName: values.ZOHO_FROM_NAME,
+          },
+    salesEmailDailyCap: values.SALES_EMAIL_DAILY_CAP,
     outboxPollIntervalMs: values.OUTBOX_POLL_INTERVAL_MS,
     weatherPollIntervalMs: values.WEATHER_POLL_INTERVAL_MS,
     hazardExpiryIntervalMs: values.HAZARD_EXPIRY_INTERVAL_MS,
