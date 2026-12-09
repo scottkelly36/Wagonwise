@@ -24,6 +24,7 @@ import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { radius } from '../theme/tokens';
 import { ParkingSuggestForm } from './parking-suggest-form';
 import { ACTION_COLOURS } from './ui/action-card';
+import { DrawerScroll, DRAWER_MAX_HEIGHT } from './ui/drawer-scroll';
 import { Icon } from './ui/icon';
 
 interface Props {
@@ -60,107 +61,109 @@ export function ParkingSpotDrawer({ spot, onClose, onNavigate, navigateDisabled 
         </TouchableWithoutFeedback>
 
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}>
-          <View style={styles.handle} />
-          {spot !== undefined && suggesting ? (
-            <ParkingSuggestForm spot={spot} onDone={() => setSuggestingFor(undefined)} />
-          ) : (
-            <>
-              <View style={styles.titleRow}>
-                <View style={styles.badge}>
-                  <Icon name="parking" size={30} color={ACTION_COLOURS.parking} />
-                </View>
-                <View style={styles.titleText}>
-                  <Text style={styles.title}>{spot?.name ?? 'Safe parking'}</Text>
-                  <Text style={styles.status}>{spot === undefined ? '' : sourceText(spot)}</Text>
-                </View>
-              </View>
-
-              {spot !== undefined &&
-                notesToShow(spot).map((note) => (
-                  <Text key={note} style={styles.detail}>
-                    {note}
-                  </Text>
-                ))}
-              {spot !== undefined && capacityText(spot) !== undefined && (
-                <Text style={styles.detail}>{capacityText(spot)}</Text>
-              )}
-              {spot !== undefined && costText(spot) !== undefined && (
-                <Text style={styles.detail}>{costText(spot)}</Text>
-              )}
-              {spot !== undefined && (
-                <>
-                  <View style={styles.chips} testID="parking-facilities">
-                    {facilityStates(spot).map((f) => (
-                      <View
-                        key={f.key}
-                        style={styles.facility}
-                        accessible
-                        accessibilityLabel={`${f.label}: ${f.there ? 'yes' : 'not there, or not known'}`}
-                      >
-                        <Icon
-                          name={f.icon}
-                          size={28}
-                          color={f.there ? colors.accentGreen : colors.surfaceStrong}
-                        />
-                        <Text style={[styles.facilityText, !f.there && styles.facilityOff]}>
-                          {f.label}
-                        </Text>
-                      </View>
-                    ))}
+          <DrawerScroll>
+            <View style={styles.handle} />
+            {spot !== undefined && suggesting ? (
+              <ParkingSuggestForm spot={spot} onDone={() => setSuggestingFor(undefined)} />
+            ) : (
+              <>
+                <View style={styles.titleRow}>
+                  <View style={styles.badge}>
+                    <Icon name="parking" size={30} color={ACTION_COLOURS.parking} />
                   </View>
+                  <View style={styles.titleText}>
+                    <Text style={styles.title}>{spot?.name ?? 'Safe parking'}</Text>
+                    <Text style={styles.status}>{spot === undefined ? '' : sourceText(spot)}</Text>
+                  </View>
+                </View>
+
+                {spot !== undefined &&
+                  notesToShow(spot).map((note) => (
+                    <Text key={note} style={styles.detail}>
+                      {note}
+                    </Text>
+                  ))}
+                {spot !== undefined && capacityText(spot) !== undefined && (
+                  <Text style={styles.detail}>{capacityText(spot)}</Text>
+                )}
+                {spot !== undefined && costText(spot) !== undefined && (
+                  <Text style={styles.detail}>{costText(spot)}</Text>
+                )}
+                {spot !== undefined && (
+                  <>
+                    <View style={styles.chips} testID="parking-facilities">
+                      {facilityStates(spot).map((f) => (
+                        <View
+                          key={f.key}
+                          style={styles.facility}
+                          accessible
+                          accessibilityLabel={`${f.label}: ${f.there ? 'yes' : 'not there, or not known'}`}
+                        >
+                          <Icon
+                            name={f.icon}
+                            size={28}
+                            color={f.there ? colors.accentGreen : colors.surfaceStrong}
+                          />
+                          <Text style={[styles.facilityText, !f.there && styles.facilityOff]}>
+                            {f.label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                    <Text style={styles.meta}>
+                      Green is there. Grey is not there, or not known yet.
+                    </Text>
+                  </>
+                )}
+                {spot !== undefined && (
                   <Text style={styles.meta}>
-                    Green is there. Grey is not there, or not known yet.
+                    {[
+                      spot.source === 'osm' ? OSM_CREDIT : sourceText(spot),
+                      reportersText(spot),
+                      (spot.reporterCount ?? 0) > 0
+                        ? `last ${formatDateTime(spot.lastReportedAt ?? spot.reportedAt)}`
+                        : undefined,
+                    ]
+                      .filter((part) => part !== undefined)
+                      .join(' · ')}
                   </Text>
-                </>
-              )}
-              {spot !== undefined && (
-                <Text style={styles.meta}>
-                  {[
-                    spot.source === 'osm' ? OSM_CREDIT : sourceText(spot),
-                    reportersText(spot),
-                    (spot.reporterCount ?? 0) > 0
-                      ? `last ${formatDateTime(spot.lastReportedAt ?? spot.reportedAt)}`
-                      : undefined,
-                  ]
-                    .filter((part) => part !== undefined)
-                    .join(' · ')}
-                </Text>
-              )}
+                )}
 
-              {spot !== undefined && onNavigate && (
+                {spot !== undefined && onNavigate && (
+                  <TouchableOpacity
+                    style={[styles.navigateButton, navigateDisabled && styles.disabled]}
+                    disabled={navigateDisabled}
+                    onPress={() => onNavigate(spot)}
+                    testID="parking-navigate-button"
+                  >
+                    <Icon name="navigation-variant" size={22} color={colors.textOnAccent} />
+                    <Text style={styles.navigateText}>Take me there</Text>
+                  </TouchableOpacity>
+                )}
+
+                {spot !== undefined && (
+                  <TouchableOpacity
+                    style={styles.suggestLink}
+                    onPress={() => setSuggestingFor(spot.id)}
+                    testID="parking-suggest-link"
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.suggestText}>
+                      Wrong or missing something? Suggest a change
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
                 <TouchableOpacity
-                  style={[styles.navigateButton, navigateDisabled && styles.disabled]}
-                  disabled={navigateDisabled}
-                  onPress={() => onNavigate(spot)}
-                  testID="parking-navigate-button"
+                  style={styles.closeButton}
+                  onPress={close}
+                  testID="parking-drawer-close"
                 >
-                  <Icon name="navigation-variant" size={22} color={colors.textOnAccent} />
-                  <Text style={styles.navigateText}>Take me there</Text>
+                  <Text style={styles.closeText}>Close</Text>
                 </TouchableOpacity>
-              )}
-
-              {spot !== undefined && (
-                <TouchableOpacity
-                  style={styles.suggestLink}
-                  onPress={() => setSuggestingFor(spot.id)}
-                  testID="parking-suggest-link"
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.suggestText}>
-                    Wrong or missing something? Suggest a change
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={close}
-                testID="parking-drawer-close"
-              >
-                <Text style={styles.closeText}>Close</Text>
-              </TouchableOpacity>
-            </>
-          )}
+              </>
+            )}
+          </DrawerScroll>
         </View>
       </View>
     </Modal>
@@ -185,7 +188,7 @@ function createStyles(colors: ThemeColors) {
       borderTopRightRadius: radius.sheet,
       paddingHorizontal: 20,
       paddingTop: 12,
-      gap: 4,
+      maxHeight: DRAWER_MAX_HEIGHT,
     },
     handle: {
       alignSelf: 'center',

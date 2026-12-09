@@ -27,6 +27,7 @@ import { useFuelChoiceStore } from '../state/fuel-choice-store';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { radius } from '../theme/tokens';
 import { FUEL_COLOUR } from './fuel-colour';
+import { DrawerScroll, DRAWER_MAX_HEIGHT } from './ui/drawer-scroll';
 import { Icon } from './ui/icon';
 
 interface Props {
@@ -67,63 +68,65 @@ export function FuelStationDrawer({
         </TouchableWithoutFeedback>
 
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}>
-          <View style={styles.handle} />
-          <View style={styles.titleRow}>
-            <View style={styles.badge}>
-              <Icon name="gas-station" size={30} color={FUEL_COLOUR} />
-            </View>
-            <View style={styles.titleText}>
-              <Text style={styles.title} numberOfLines={2}>
-                {station === undefined ? 'Fuel' : stationTitle(station)}
-              </Text>
-              <Text style={styles.status}>{fuelName(choice)}</Text>
-            </View>
-          </View>
-
-          {station !== undefined && (
-            <>
-              <Text style={styles.price} testID="fuel-price">
-                {priceText(station.pencePerLitre)}
-                <Text style={styles.perLitre}> a litre</Text>
-              </Text>
-              <Text style={styles.updated} testID="fuel-updated">
-                {updatedText(station.priceUpdatedAt, new Date())}
-              </Text>
-              {isStalePrice(station.priceUpdatedAt, new Date()) && (
-                <Text style={styles.stale} testID="fuel-stale">
-                  {STALE_PRICE_NOTE}
+          <DrawerScroll>
+            <View style={styles.handle} />
+            <View style={styles.titleRow}>
+              <View style={styles.badge}>
+                <Icon name="gas-station" size={30} color={FUEL_COLOUR} />
+              </View>
+              <View style={styles.titleText}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {station === undefined ? 'Fuel' : stationTitle(station)}
                 </Text>
-              )}
-              {address !== undefined && <Text style={styles.detail}>{address}</Text>}
-              <Text style={styles.detail}>
-                {shortDistance(station.distanceM, distanceUnit)} away
-                {station.isMotorway ? ' · Motorway services' : ''}
-                {station.isSupermarket ? ' · Supermarket' : ''}
-              </Text>
-              <Text style={styles.meta}>{FUEL_ACCESS_NOTE}</Text>
-              <Text style={styles.meta}>{FUEL_CREDIT}</Text>
+                <Text style={styles.status}>{fuelName(choice)}</Text>
+              </View>
+            </View>
 
-              <TouchableOpacity
-                style={[styles.navigateButton, navigateDisabled && styles.disabled]}
-                disabled={navigateDisabled}
-                onPress={() => onNavigate(station)}
-                accessibilityRole="button"
-                testID="fuel-navigate-button"
-              >
-                <Icon name="navigation-variant" size={22} color={colors.textOnAccent} />
-                <Text style={styles.navigateText}>Take me there</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            {station !== undefined && (
+              <>
+                <Text style={styles.price} testID="fuel-price">
+                  {priceText(station.pencePerLitre)}
+                  <Text style={styles.perLitre}> a litre</Text>
+                </Text>
+                <Text style={styles.updated} testID="fuel-updated">
+                  {updatedText(station.priceUpdatedAt, new Date())}
+                </Text>
+                {isStalePrice(station.priceUpdatedAt, new Date()) && (
+                  <Text style={styles.stale} testID="fuel-stale">
+                    {STALE_PRICE_NOTE}
+                  </Text>
+                )}
+                {address !== undefined && <Text style={styles.detail}>{address}</Text>}
+                <Text style={styles.detail}>
+                  {shortDistance(station.distanceM, distanceUnit)} away
+                  {station.isMotorway ? ' · Motorway services' : ''}
+                  {station.isSupermarket ? ' · Supermarket' : ''}
+                </Text>
+                <Text style={styles.meta}>{FUEL_ACCESS_NOTE}</Text>
+                <Text style={styles.meta}>{FUEL_CREDIT}</Text>
 
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}
-            accessibilityRole="button"
-            testID="fuel-drawer-close"
-          >
-            <Text style={styles.closeText}>Close</Text>
-          </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.navigateButton, navigateDisabled && styles.disabled]}
+                  disabled={navigateDisabled}
+                  onPress={() => onNavigate(station)}
+                  accessibilityRole="button"
+                  testID="fuel-navigate-button"
+                >
+                  <Icon name="navigation-variant" size={22} color={colors.textOnAccent} />
+                  <Text style={styles.navigateText}>Take me there</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              accessibilityRole="button"
+              testID="fuel-drawer-close"
+            >
+              <Text style={styles.closeText}>Close</Text>
+            </TouchableOpacity>
+          </DrawerScroll>
         </View>
       </View>
     </Modal>
@@ -148,7 +151,7 @@ function createStyles(colors: ThemeColors) {
       borderTopRightRadius: radius.sheet,
       paddingHorizontal: 20,
       paddingTop: 12,
-      gap: 4,
+      maxHeight: DRAWER_MAX_HEIGHT,
     },
     handle: {
       alignSelf: 'center',

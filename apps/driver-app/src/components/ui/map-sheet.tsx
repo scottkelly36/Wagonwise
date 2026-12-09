@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useLandscape } from '../../hooks/use-landscape';
 import { useThemeColors, type ThemeColors } from '../../theme/colors';
 import { cardStyle, radius } from '../../theme/tokens';
 import { RoundButton } from './round-button';
@@ -25,10 +26,12 @@ export function MapSheet({ map, children }: Props) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  // On its side there is no room for a map above a form (the screen is under 400 dp tall): the map and the form sit side by side.
+  const landscape = useLandscape();
   return (
     <View style={styles.container}>
       <KeyboardAvoidingView
-        style={styles.flex}
+        style={[styles.flex, landscape && styles.row]}
         // 'height' rather than undefined on Android, since the app's edge-to-edge layout does not
         // reliably get a windowSoftInputMode=adjustResize resize on its own.
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -43,7 +46,7 @@ export function MapSheet({ map, children }: Props) {
           />
         </View>
         <ScrollView
-          style={styles.sheet}
+          style={[styles.sheet, landscape && styles.sheetLandscape]}
           contentContainerStyle={[
             styles.sheetContent,
             { paddingBottom: Math.max(insets.bottom, 12) + 8 },
@@ -61,6 +64,7 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     flex: { flex: 1 },
+    row: { flexDirection: 'row' },
     back: { position: 'absolute', left: 16 },
     sheet: {
       ...cardStyle(colors),
@@ -70,6 +74,14 @@ function createStyles(colors: ThemeColors) {
       borderBottomRightRadius: 0,
       borderTopLeftRadius: radius.sheet,
       borderTopRightRadius: radius.sheet,
+    },
+    // Beside the map, the full height, rounded on the side that meets it.
+    sheetLandscape: {
+      maxHeight: '100%',
+      width: '42%',
+      flexGrow: 0,
+      borderTopRightRadius: 0,
+      borderBottomLeftRadius: radius.sheet,
     },
     sheetContent: { paddingHorizontal: 16, paddingTop: 18, gap: 8 },
   });

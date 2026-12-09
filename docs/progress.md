@@ -60,7 +60,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); tachograph files, activity, limits and domestic rules are built (section above; `tachograph-download-scope.md`), the app side needs 1.3.1. Ideas: `ideas.md`, `phase-5-ideas.md`.
 
 **How the driver app ships:** JavaScript-only changes go out over the air to the installed version (`runtimeVersion` follows
-`version`, **1.3.2** in `app.config.ts` while the newest store builds are 1.3.1: `eas update` is published for that version only, so a phone on an older build ignores it). A native
+`version`, **1.3.3** in `app.config.ts` once landscape merges (1.3.2 is on the stores; it is portrait only): `eas update` is published for that version only, so a phone on an older build ignores it). A native
 change (new package, plugin or permission) needs `version` bumped and a Play build. Both run from `driver-app-release.yml`: the
 `release` label on a PR (the owner says when; adding it after the merge releases main as it is), or Run workflow with mode `update` or
 `build`. Merging alone publishes nothing. **Core, the servers and the portal go live before the app.**
@@ -79,7 +79,7 @@ change (new package, plugin or permission) needs `version` bumped and a Play bui
   restriction audit around Hexham; turn on Resend failure alerts (the webhook is built).
 - **Background location would change the privacy promise** (today position is shared only while the app is open), if Android Auto
   or CarPlay needs it. See `car-screen-scope.md`.
-- **Google Play quality warnings:** R8 went into 1.3.0 (test maps and voice on a real phone). Left, none blocking and none fixable over the air: edge-to-edge APIs (usually gone at the next Expo SDK) and the portrait lock (low priority).
+- **Google Play quality warnings:** R8 went into 1.3.0 (test maps and voice on a real phone). Left, none blocking and none fixable over the air: edge-to-edge APIs (usually gone at the next Expo SDK). The portrait lock is gone in 1.3.3 (landscape, branch `landscape-mode`).
 - **Keys that expire or cost:** the DVSA key is revoked if unused for 90 days and its secret expires every 2 years; what3words is 1,000
   lookups a month, used only when a driver taps Find or presses SOS. Fuel prices (GOV.UK Fuel Finder) are refreshed hourly by a job in
   core: run **one core instance only**, read the data licence and terms, and show each price's age.

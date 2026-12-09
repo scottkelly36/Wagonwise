@@ -2,9 +2,12 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { OfflineManager } from '@maplibre/maplibre-react-native';
-import { useEffect } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { queryClient } from '../api/query-client';
+import { useThemeColors } from '../theme/colors';
 import { SignOutRedirect } from '../components/sign-out-redirect';
 import { UpdateBanner } from '../components/update-banner';
 import { useUpdateNoticeStore } from '../state/update-notice-store';
@@ -38,6 +41,29 @@ import { useWalkthroughStore } from '../state/walkthrough-store';
 import { useWhatsNewStore } from '../state/whats-new-store';
 import { useUsualVehicleStore } from '../state/usual-vehicle-store';
 import { useReviewPromptStore } from '../state/review-prompt-store';
+
+/**
+ * With the phone on its side, a camera cutout or the navigation bar can sit down the left or right edge. Every screen would have to
+ * know that, so it is done once here: the app is padded in by those insets, and everything inside is told the sides have none
+ * (top and bottom are left as they were, which is what the screens already use). Does nothing in portrait, where the sides are 0.
+ */
+function SideInsets({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const inner = useMemo(() => ({ ...insets, left: 0, right: 0 }), [insets]);
+  return (
+    <View
+      style={{
+        flex: 1,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+        backgroundColor: colors.background,
+      }}
+    >
+      <SafeAreaInsetsContext.Provider value={inner}>{children}</SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const mode = useThemeStore((s) => s.mode);
@@ -127,9 +153,11 @@ export default function RootLayout() {
           a trucker's phone might already be locked to one OS-level mode for other reasons
           (docs/progress.md's field-testing backlog, 2026-09-25). */}
       <ThemeProvider value={mode === 'dark' ? DarkTheme : DefaultTheme}>
-        <Stack screenOptions={{ headerShown: false }} />
-        <SignOutRedirect />
-        <UpdateBanner />
+        <SideInsets>
+          <Stack screenOptions={{ headerShown: false }} />
+          <SignOutRedirect />
+          <UpdateBanner />
+        </SideInsets>
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       </ThemeProvider>
     </QueryClientProvider>

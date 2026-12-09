@@ -19,6 +19,7 @@ import { formatMeasurement, HAZARD_STATUS_LABELS, HAZARD_TYPE_LABELS } from '../
 import { HAZARD_TYPE_ICONS } from '../lib/hazard-icons';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { radius } from '../theme/tokens';
+import { DrawerScroll, DRAWER_MAX_HEIGHT } from './ui/drawer-scroll';
 import { Icon } from './ui/icon';
 
 interface Props {
@@ -69,79 +70,81 @@ export function HazardDetailDrawer({ hazardId, onClose }: Props) {
         </TouchableWithoutFeedback>
 
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}>
-          {isLoading ? (
-            <ActivityIndicator style={styles.loading} size="large" color={colors.text} />
-          ) : isError || hazard === undefined ? (
-            <Text style={styles.message}>That report isn’t there any more.</Text>
-          ) : (
-            <>
-              <View style={styles.handle} />
-              <View style={styles.titleRow}>
-                <View style={styles.badge}>
-                  <Icon name={HAZARD_TYPE_ICONS[hazard.type]} size={30} color={colors.warning} />
+          <DrawerScroll>
+            {isLoading ? (
+              <ActivityIndicator style={styles.loading} size="large" color={colors.text} />
+            ) : isError || hazard === undefined ? (
+              <Text style={styles.message}>That report isn’t there any more.</Text>
+            ) : (
+              <>
+                <View style={styles.handle} />
+                <View style={styles.titleRow}>
+                  <View style={styles.badge}>
+                    <Icon name={HAZARD_TYPE_ICONS[hazard.type]} size={30} color={colors.warning} />
+                  </View>
+                  <View style={styles.titleText}>
+                    <Text style={styles.title}>{HAZARD_TYPE_LABELS[hazard.type]}</Text>
+                    <Text style={styles.status}>
+                      {HAZARD_STATUS_LABELS[hazard.status] ?? hazard.status}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.titleText}>
-                  <Text style={styles.title}>{HAZARD_TYPE_LABELS[hazard.type]}</Text>
-                  <Text style={styles.status}>
-                    {HAZARD_STATUS_LABELS[hazard.status] ?? hazard.status}
-                  </Text>
+
+                {hazard.measurement !== undefined && (
+                  <Text style={styles.detail}>{formatMeasurement(hazard.measurement)}</Text>
+                )}
+                {hazard.note !== undefined && <Text style={styles.detail}>{hazard.note}</Text>}
+
+                <Text style={styles.meta}>
+                  {hazard.source === 'osm'
+                    ? `From OpenStreetMap · ${OSM_CREDIT}`
+                    : `Reported ${formatDateTime(hazard.createdAt)}`}
+                </Text>
+                <Text style={styles.meta}>
+                  {hazard.confirmations} confirmation{hazard.confirmations === 1 ? '' : 's'} ·{' '}
+                  {hazard.dismissals} said not there
+                </Text>
+
+                {actionError !== undefined && <Text style={styles.error}>{actionError}</Text>}
+
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.button,
+                      styles.confirmButton,
+                      actionPending && styles.buttonDisabled,
+                    ]}
+                    disabled={actionPending}
+                    onPress={() => confirmMutation.mutate(hazard.id)}
+                    testID="confirm-hazard-button"
+                  >
+                    {confirmMutation.isPending ? (
+                      <ActivityIndicator color={colors.textOnAccent} />
+                    ) : (
+                      <Text style={styles.buttonText}>Still there</Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.button,
+                      styles.dismissButton,
+                      actionPending && styles.buttonDisabled,
+                    ]}
+                    disabled={actionPending}
+                    onPress={() => dismissMutation.mutate(hazard.id)}
+                    testID="dismiss-hazard-button"
+                  >
+                    {dismissMutation.isPending ? (
+                      <ActivityIndicator color={colors.text} />
+                    ) : (
+                      <Text style={[styles.buttonText, styles.dismissButtonText]}>Not there</Text>
+                    )}
+                  </TouchableOpacity>
                 </View>
-              </View>
-
-              {hazard.measurement !== undefined && (
-                <Text style={styles.detail}>{formatMeasurement(hazard.measurement)}</Text>
-              )}
-              {hazard.note !== undefined && <Text style={styles.detail}>{hazard.note}</Text>}
-
-              <Text style={styles.meta}>
-                {hazard.source === 'osm'
-                  ? `From OpenStreetMap · ${OSM_CREDIT}`
-                  : `Reported ${formatDateTime(hazard.createdAt)}`}
-              </Text>
-              <Text style={styles.meta}>
-                {hazard.confirmations} confirmation{hazard.confirmations === 1 ? '' : 's'} ·{' '}
-                {hazard.dismissals} said not there
-              </Text>
-
-              {actionError !== undefined && <Text style={styles.error}>{actionError}</Text>}
-
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.button,
-                    styles.confirmButton,
-                    actionPending && styles.buttonDisabled,
-                  ]}
-                  disabled={actionPending}
-                  onPress={() => confirmMutation.mutate(hazard.id)}
-                  testID="confirm-hazard-button"
-                >
-                  {confirmMutation.isPending ? (
-                    <ActivityIndicator color={colors.textOnAccent} />
-                  ) : (
-                    <Text style={styles.buttonText}>Still there</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.button,
-                    styles.dismissButton,
-                    actionPending && styles.buttonDisabled,
-                  ]}
-                  disabled={actionPending}
-                  onPress={() => dismissMutation.mutate(hazard.id)}
-                  testID="dismiss-hazard-button"
-                >
-                  {dismissMutation.isPending ? (
-                    <ActivityIndicator color={colors.text} />
-                  ) : (
-                    <Text style={[styles.buttonText, styles.dismissButtonText]}>Not there</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
+              </>
+            )}
+          </DrawerScroll>
         </View>
       </View>
     </Modal>
@@ -173,7 +176,7 @@ function createStyles(colors: ThemeColors) {
       borderTopRightRadius: radius.sheet,
       paddingHorizontal: 20,
       paddingTop: 12,
-      gap: 4,
+      maxHeight: DRAWER_MAX_HEIGHT,
     },
     titleRow: {
       flexDirection: 'row',
