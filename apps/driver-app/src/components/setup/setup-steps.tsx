@@ -415,8 +415,33 @@ export function StartStep({
 }
 
 /** The Home card for a driver with no lorry yet: the one thing to do first. */
-export function SetUpLorryCard({ onPress }: { readonly onPress: () => void }) {
+export function SetUpLorryCard({
+  onPress,
+  compact = false,
+}: {
+  readonly onPress: () => void;
+  /** One short row (a phone on its side has no room for the explanation). */
+  readonly compact?: boolean;
+}) {
   const { colors, styles } = useStyles();
+  if (compact) {
+    return (
+      <View style={[styles.homeCard, styles.homeCardCompact]} testID="setup-lorry-card">
+        <Icon name="truck-outline" size={26} color={colors.accentBlue} />
+        <Text style={styles.homeCardTitle} numberOfLines={1}>
+          Routes that fit your lorry
+        </Text>
+        <TouchableOpacity
+          style={[styles.homeCardButton, styles.homeCardButtonCompact]}
+          onPress={onPress}
+          accessibilityRole="button"
+          testID="setup-lorry-button"
+        >
+          <Text style={styles.nextText}>Set up my lorry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
   return (
     <View style={styles.homeCard} testID="setup-lorry-card">
       <View style={styles.homeCardHeader}>
@@ -559,6 +584,8 @@ function createStyles(colors: ThemeColors) {
       shadowOffset: { width: 0, height: 6 },
       elevation: 8,
     },
+    homeCardCompact: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+    homeCardButtonCompact: { minHeight: 44, paddingHorizontal: 18 },
     homeCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     homeCardIcon: {
       width: 40,
