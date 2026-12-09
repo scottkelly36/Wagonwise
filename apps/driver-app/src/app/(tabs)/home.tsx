@@ -1,6 +1,14 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNearbyCameras } from '../../api/use-cameras';
@@ -32,6 +40,7 @@ import type { SavedPlaceDto } from '@wagonwise/contracts/places';
 import { JobCard } from '../../components/job-card';
 import { RouteMap, type RouteMapHandle } from '../../components/route-map';
 import { ACTION_COLOURS, ActionCard } from '../../components/ui/action-card';
+import { ButtonColumns, ROUND_BUTTON } from '../../components/ui/button-columns';
 import { Icon } from '../../components/ui/icon';
 import { RoundButton } from '../../components/ui/round-button';
 import { WeatherButton } from '../../components/weather-button';
@@ -41,6 +50,7 @@ import { needsSetup } from '../../lib/lorry-setup';
 import { trackFlow } from '../../lib/flow-events';
 import { useUsualVehicleStore } from '../../state/usual-vehicle-store';
 import { useDebouncedValue } from '../../hooks/use-debounced-value';
+import { useLandscape } from '../../hooks/use-landscape';
 import { useJobArrivalGeofence } from '../../hooks/use-job-arrival-geofence';
 import { PositionSharingChip } from '../../components/position-sharing-chip';
 import { isSharingPosition } from '../../lib/job-position-reporting';
@@ -220,6 +230,12 @@ export default function HomeScreen() {
   const sharing = currentJob.data ? isSharingPosition(currentJob.data.status, navigating) : false;
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  // On its side the phone is under 400 dp tall, so the buttons make two columns and the report buttons and "Where to?" move to
+  // the bottom left, leaving the map showing. Portrait is as it always was.
+  const landscape = useLandscape();
+  const { width: windowWidth } = useWindowDimensions();
+  const [mapHeight, setMapHeight] = useState(0);
+  const [buttonsWidth, setButtonsWidth] = useState(ROUND_BUTTON);
 
   const top = insets.top + 8;
   // First-trip redesign: a driver with no lorry yet gets one card, Set up my lorry, and Where to? starts the same steps until a
@@ -229,8 +245,54 @@ export default function HomeScreen() {
   const setupFirst = needsSetup(vehicleProfiles.data, usualId);
   const showSetupCard = vehicleProfiles.data?.length === 0;
 
+  // The round buttons down the right. One column on a portrait phone; on its side as many as fit the map's height, filled right
+  // to left, so none runs down behind the report buttons or off the bottom.
+  const sideButtons: ReactElement[] = [
+    <WeatherButton key="weather" point={location.point} />,
+    <RoundButton
+      key="recenter"
+      icon="navigation-variant"
+      label="Centre the map on me"
+      active={following}
+      onPress={() => mapRef.current?.recenter()}
+      testID="recenter-button"
+    />,
+    <RoundButton
+      key="parking"
+      icon="parking"
+      label="Nearby parking"
+      onPress={() => router.push('/nearby-parking')}
+      testID="nearby-parking-button"
+    />,
+    <RoundButton
+      key="fuel"
+      icon="gas-station"
+      label="Nearby fuel"
+      onPress={() => router.push('/nearby-fuel')}
+      testID="nearby-fuel-button"
+    />,
+    <RoundButton
+      key="mark"
+      icon="map-marker-plus-outline"
+      label="Mark a place here"
+      onPress={() => setMarkingPlace(true)}
+      testID="mark-place-button"
+    />,
+    <SosButton key="sos" point={location.point} />,
+    <RoundButton
+      key="layers"
+      icon="layers-outline"
+      label="Map layers"
+      active={layersOpen}
+      onPress={() => setLayersOpen((open) => !open)}
+      testID="layers-button"
+    />,
+  ];
+  // Clear of the buttons: the job card ends before them and the layers list sits beside them.
+  const clearOfButtons = 16 + buttonsWidth + 12;
+
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}>
       <RouteMap
         ref={mapRef}
         origin={undefined}
@@ -319,10 +381,19 @@ export default function HomeScreen() {
 
       {/* Saved on the phone with no signal and not yet sent: say so, so the driver is not left wondering whether it counted. */}
       <WaitingForSignalNotice
-        style={{ position: 'absolute', left: 12, right: 12, bottom: 84, zIndex: 40 }}
+        style={{
+          position: 'absolute',
+          left: 12,
+          right: landscape ? clearOfButtons : 12,
+          bottom: landscape ? overlayHeight + 8 : 84,
+          zIndex: 40,
+        }}
       />
 
-      <View style={[styles.topRow, { top }]} pointerEvents="box-none">
+      <View
+        style={[styles.topRow, { top }, landscape && { right: clearOfButtons }]}
+        pointerEvents="box-none"
+      >
         <View style={styles.topLeft} pointerEvents="box-none">
           {showSetupCard && (
             // Left of the map's buttons, which stay where they are: moved below a card this tall they would reach the report buttons.
@@ -353,51 +424,25 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <View
-        style={[styles.rightColumn, { top: top + (currentJob.data ? 92 : 0) }]}
-        pointerEvents="box-none"
-      >
-        <WeatherButton point={location.point} />
-        <RoundButton
-          icon="navigation-variant"
-          label="Centre the map on me"
-          active={following}
-          onPress={() => mapRef.current?.recenter()}
-          testID="recenter-button"
-        />
-        <RoundButton
-          icon="parking"
-          label="Nearby parking"
-          onPress={() => router.push('/nearby-parking')}
-          testID="nearby-parking-button"
-        />
-        <RoundButton
-          icon="gas-station"
-          label="Nearby fuel"
-          onPress={() => router.push('/nearby-fuel')}
-          testID="nearby-fuel-button"
-        />
-        <RoundButton
-          icon="map-marker-plus-outline"
-          label="Mark a place here"
-          onPress={() => setMarkingPlace(true)}
-          testID="mark-place-button"
-        />
-        <SosButton point={location.point} />
-        <RoundButton
-          icon="layers-outline"
-          label="Map layers"
-          active={layersOpen}
-          onPress={() => setLayersOpen((open) => !open)}
-          testID="layers-button"
-        />
-      </View>
+      <ButtonColumns
+        buttons={sideButtons}
+        availableHeight={landscape && mapHeight > 0 ? mapHeight - top - 12 : undefined}
+        style={{ top: top + (currentJob.data && !landscape ? 92 : 0) }}
+        onWidth={setButtonsWidth}
+      />
 
       {layersOpen && (
         // Beside the buttons, not under them, and stopping above the report buttons and sheet: on a short phone the list ran
         // behind them and the bottom rows could not be reached. It scrolls when the space is too small for every row.
         <View
-          style={[styles.layersArea, { top, bottom: overlayHeight + LAYERS_PANEL_GAP }]}
+          style={[
+            styles.layersArea,
+            {
+              top,
+              right: clearOfButtons,
+              bottom: landscape ? 12 : overlayHeight + LAYERS_PANEL_GAP,
+            },
+          ]}
           pointerEvents="box-none"
         >
           <View style={styles.layersPanel} testID="layers-panel">
@@ -450,7 +495,10 @@ export default function HomeScreen() {
       )}
 
       <View
-        style={styles.overlay}
+        style={[
+          styles.overlay,
+          landscape && [styles.overlayLandscape, { width: Math.min(460, windowWidth * 0.5) }],
+        ]}
         pointerEvents="box-none"
         onLayout={(e) => setOverlayHeight(e.nativeEvent.layout.height)}
       >
@@ -494,8 +542,8 @@ export default function HomeScreen() {
           />
         </View>
 
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View style={landscape ? undefined : styles.sheet}>
+          {!landscape && <View style={styles.handle} />}
           <TouchableOpacity
             style={styles.planButton}
             onPress={() => router.push(setupFirst ? '/setup-lorry' : '/plan-route')}
@@ -560,12 +608,6 @@ function createStyles(colors: ThemeColors) {
     sharingChip: { marginTop: 8 },
     // The right-hand buttons are 52 wide, 16 from the edge: the card stops 12 short of them.
     setupCard: { marginRight: 64, marginBottom: 8 },
-    rightColumn: {
-      position: 'absolute',
-      right: 16,
-      gap: 12,
-      alignItems: 'flex-end',
-    },
     zoomHint: {
       position: 'absolute',
       left: 16,
@@ -596,6 +638,8 @@ function createStyles(colors: ThemeColors) {
       paddingBottom: 12,
       gap: 12,
     },
+    // On its side: a block at the bottom left (its width is set in the component), not a strip across the whole screen.
+    overlayLandscape: { paddingBottom: 8, gap: 8 },
     hint: {
       fontSize: 14,
       color: '#FFFFFF',

@@ -27,6 +27,7 @@ import { useMeasureUnitsStore } from '../state/measure-units-store';
 import { useThemeColors, type ThemeColors } from '../theme/colors';
 import { radius } from '../theme/tokens';
 import { closureColour } from './closure-colour';
+import { DrawerScroll, DRAWER_MAX_HEIGHT } from './ui/drawer-scroll';
 import { Icon } from './ui/icon';
 
 /** A closure from the map (which says how far away it is) or from a planned route (which does not: it is on the route). */
@@ -67,73 +68,75 @@ export function ClosureDrawer({ closure, onClose }: Props) {
         </TouchableWithoutFeedback>
 
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}>
-          <View style={styles.handle} />
-          <View style={styles.titleRow}>
-            <View style={styles.badge}>
-              <Icon
-                name="account-hard-hat"
-                size={32}
-                color={closure === undefined ? colors.text : closureColour(closure.kind)}
-              />
-            </View>
-            <View style={styles.titleText}>
-              <Text style={styles.title} numberOfLines={2}>
-                {closure === undefined ? 'Closure' : closureTitle(closure)}
-              </Text>
-              <Text style={styles.status} testID="closure-status">
-                {closure === undefined ? '' : statusLabel(closure)}
-              </Text>
-            </View>
-          </View>
-
-          {closure !== undefined && (
-            <>
-              <Text style={styles.description} testID="closure-description">
-                {closure.description}
-              </Text>
-              <Text style={styles.shut}>{shutText(closure)}</Text>
-
-              <View style={styles.timing} testID="closure-timing">
-                {timingLines(closure, now).map((line, i) => (
-                  <Text key={line} style={i === 0 ? styles.timingFirst : styles.timingLine}>
-                    {line}
-                  </Text>
-                ))}
+          <DrawerScroll>
+            <View style={styles.handle} />
+            <View style={styles.titleRow}>
+              <View style={styles.badge}>
+                <Icon
+                  name="account-hard-hat"
+                  size={32}
+                  color={closure === undefined ? colors.text : closureColour(closure.kind)}
+                />
               </View>
-              {note !== undefined && (
-                <Text style={styles.note} testID="closure-window-note">
-                  {note}
+              <View style={styles.titleText}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {closure === undefined ? 'Closure' : closureTitle(closure)}
                 </Text>
-              )}
+                <Text style={styles.status} testID="closure-status">
+                  {closure === undefined ? '' : statusLabel(closure)}
+                </Text>
+              </View>
+            </View>
 
-              {closure.locationText !== undefined && (
-                <Text style={styles.detail}>{closure.locationText}</Text>
-              )}
-              <Text style={styles.detail}>
-                {[
-                  direction,
-                  cause,
-                  closure.distanceM === undefined
-                    ? undefined
-                    : `${shortDistance(closure.distanceM, distanceUnit)} away`,
-                ]
-                  .filter((part): part is string => part !== undefined)
-                  .join(' · ')}
-              </Text>
-              <Text style={styles.meta}>{updatedText(closure.updatedAt, now)}</Text>
-              <Text style={styles.meta}>{CLOSURE_CAVEAT}</Text>
-              <Text style={styles.meta}>{CLOSURES_CREDIT}</Text>
-            </>
-          )}
+            {closure !== undefined && (
+              <>
+                <Text style={styles.description} testID="closure-description">
+                  {closure.description}
+                </Text>
+                <Text style={styles.shut}>{shutText(closure)}</Text>
 
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}
-            accessibilityRole="button"
-            testID="closure-drawer-close"
-          >
-            <Text style={styles.closeText}>Close</Text>
-          </TouchableOpacity>
+                <View style={styles.timing} testID="closure-timing">
+                  {timingLines(closure, now).map((line, i) => (
+                    <Text key={line} style={i === 0 ? styles.timingFirst : styles.timingLine}>
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+                {note !== undefined && (
+                  <Text style={styles.note} testID="closure-window-note">
+                    {note}
+                  </Text>
+                )}
+
+                {closure.locationText !== undefined && (
+                  <Text style={styles.detail}>{closure.locationText}</Text>
+                )}
+                <Text style={styles.detail}>
+                  {[
+                    direction,
+                    cause,
+                    closure.distanceM === undefined
+                      ? undefined
+                      : `${shortDistance(closure.distanceM, distanceUnit)} away`,
+                  ]
+                    .filter((part): part is string => part !== undefined)
+                    .join(' · ')}
+                </Text>
+                <Text style={styles.meta}>{updatedText(closure.updatedAt, now)}</Text>
+                <Text style={styles.meta}>{CLOSURE_CAVEAT}</Text>
+                <Text style={styles.meta}>{CLOSURES_CREDIT}</Text>
+              </>
+            )}
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              accessibilityRole="button"
+              testID="closure-drawer-close"
+            >
+              <Text style={styles.closeText}>Close</Text>
+            </TouchableOpacity>
+          </DrawerScroll>
         </View>
       </View>
     </Modal>
@@ -158,7 +161,7 @@ function createStyles(colors: ThemeColors) {
       borderTopRightRadius: radius.sheet,
       paddingHorizontal: 20,
       paddingTop: 12,
-      gap: 4,
+      maxHeight: DRAWER_MAX_HEIGHT,
     },
     handle: {
       alignSelf: 'center',

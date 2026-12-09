@@ -10,8 +10,10 @@ const config: ExpoConfig = {
   slug: 'wagonwise-driver-app',
   // Store-build version, bumped by hand on each `eas build` (README: "Versions and updates").
   // OTA updates can't change it — it's baked into the binary.
-  version: '1.3.2',
-  orientation: 'portrait',
+  version: '1.3.3',
+  // Follows the phone: a driver whose phone sits in a cradle on its side (the usual case on a wide dashboard) gets the app on its
+  // side too. Was locked to portrait until 1.3.2; the lock is in the native manifest, so this needs a new store build (1.3.3).
+  orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'wagonwise',
   userInterfaceStyle: 'automatic',
@@ -130,9 +132,9 @@ const config: ExpoConfig = {
 };
 
 /**
- * The app is locked to portrait (`orientation` above), which makes Google Play treat a portrait screen as required hardware and
- * hide the app from tablets, Chromebooks and Android XR. Play refused to send 1.3.0 for review over it (22 Nov 2026). Saying the
- * portrait screen is optional keeps the lock as it is and lets those devices install the app.
+ * Not locked to portrait any more (`orientation` above), so the app no longer asks for a portrait screen. Google Play treated that
+ * as required hardware and hid the app from tablets, Chromebooks and Android XR (it refused to send 1.3.0 for review over it, 22 Nov
+ * 2026). Saying the portrait screen is optional too stops a plugin or a library putting the requirement back.
  */
 const withOptionalPortraitScreen: ConfigPlugin = (cfg) =>
   withAndroidManifest(cfg, (mod) => {

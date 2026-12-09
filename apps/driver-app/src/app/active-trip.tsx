@@ -1,9 +1,10 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Speech from 'expo-speech';
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -17,6 +18,8 @@ import { useCurrentJob } from '../api/use-jobs';
 import { useNearbyHazards } from '../api/use-hazards';
 import { useNearbySafeParkingSpots } from '../api/use-parking';
 import { ACTION_COLOURS, ActionCard } from '../components/ui/action-card';
+import { ButtonColumns, ROUND_BUTTON } from '../components/ui/button-columns';
+import { useLandscape } from '../hooks/use-landscape';
 import { HazardDetailDrawer } from '../components/hazard-detail-drawer';
 import { ParkingSpotDrawer } from '../components/parking-spot-drawer';
 import { MarkPlaceSheet } from '../components/mark-place-sheet';
@@ -265,6 +268,11 @@ export default function ActiveTripScreen() {
   const distanceUnit = useMeasureUnitsStore((s) => s.distance);
   const colors = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  // A phone in a cradle on its side is wide and short: the end-trip panel moves from under the map to a column beside it, and the
+  // round buttons make two columns under the turn card's height, so the map keeps its room.
+  const landscape = useLandscape();
+  const [mapAreaHeight, setMapAreaHeight] = useState(0);
+  const [buttonsWidth, setButtonsWidth] = useState(ROUND_BUTTON);
 
   // `plan.hazardsOnRoute` is the authoritative "on this route" list (a real, ~30m-of-the-final-
   // route server query) but it's bare ids, nothing a driver can read. Cross-referencing against
@@ -563,8 +571,8 @@ export default function ActiveTripScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.mapArea}>
+    <View style={[styles.container, landscape && styles.containerLandscape]}>
+      <View style={styles.mapArea} onLayout={(e) => setMapAreaHeight(e.nativeEvent.layout.height)}>
         <RouteMap
           ref={mapRef}
           onFollowingChange={setFollowing}
@@ -587,7 +595,11 @@ export default function ActiveTripScreen() {
         />
 
         <View
-          style={[styles.turnBanner, { top: insets.top + 8 }]}
+          style={[
+            styles.turnBanner,
+            { top: insets.top + 8 },
+            landscape && { right: buttonsWidth + 28 },
+          ]}
           pointerEvents="box-none"
           onLayout={(event) => setTurnBannerHeight(event.nativeEvent.layout.height)}
         >
@@ -607,38 +619,52 @@ export default function ActiveTripScreen() {
 
         {/* Always there, on the map and not behind a menu: mark the spot you are on (a farm gate, a yard
             entrance). Recenter joins it below once the map has been moved away. */}
-        <View style={[styles.recenter, { top: belowTurn }]} pointerEvents="box-none">
-          <WeatherButton point={location.point} />
-          <RoundButton
-            icon="message-alert-outline"
-            label={
-              reportShown
-                ? 'Hide the report buttons'
-                : 'Report traffic, a hazard, parking or a camera'
-            }
-            active={reportShown}
-            onPress={() => {
-              setReportOpen(!reportShown);
-              setReportTaps((n) => n + 1);
-            }}
-            testID="report-menu-button"
-          />
-          <RoundButton
-            icon="map-marker-plus-outline"
-            label="Mark a place here"
-            onPress={() => setMarkingPlace(true)}
-            testID="mark-place-button"
-          />
-          <SosButton point={location.point} />
-          {!following && (
+        <ButtonColumns
+          buttons={[
+            <WeatherButton key="weather" point={location.point} />,
             <RoundButton
-              icon="crosshairs-gps"
-              label="Centre the map on me"
-              onPress={() => mapRef.current?.recenter()}
-              testID="recenter-button"
-            />
-          )}
-        </View>
+              key="report"
+              icon="message-alert-outline"
+              label={
+                reportShown
+                  ? 'Hide the report buttons'
+                  : 'Report traffic, a hazard, parking or a camera'
+              }
+              active={reportShown}
+              onPress={() => {
+                setReportOpen(!reportShown);
+                setReportTaps((n) => n + 1);
+              }}
+              testID="report-menu-button"
+            />,
+            <RoundButton
+              key="mark"
+              icon="map-marker-plus-outline"
+              label="Mark a place here"
+              onPress={() => setMarkingPlace(true)}
+              testID="mark-place-button"
+            />,
+            <SosButton key="sos" point={location.point} />,
+            ...(following
+              ? []
+              : [
+                  <RoundButton
+                    key="recenter"
+                    icon="crosshairs-gps"
+                    label="Centre the map on me"
+                    onPress={() => mapRef.current?.recenter()}
+                    testID="recenter-button"
+                  />,
+                ]),
+          ]}
+          // On its side the buttons start level with the turn card, in as many columns as the height needs, and the cards
+          // beside them stop short of them.
+          availableHeight={
+            landscape && mapAreaHeight > 0 ? mapAreaHeight - insets.top - 20 : undefined
+          }
+          style={{ top: landscape ? insets.top + 8 : belowTurn }}
+          onWidth={setButtonsWidth}
+        />
 
         {eta && (
           <View style={[styles.etaCard, { top: belowTurn }]} testID="active-trip-eta">
@@ -663,7 +689,14 @@ export default function ActiveTripScreen() {
         )}
 
         {(breakPlan || fasterRoute.offer) && (
-          <View style={[styles.topStack, { top: belowTurn + 72 }]} pointerEvents="box-none">
+          <View
+            style={[
+              styles.topStack,
+              { top: belowTurn + 72 },
+              landscape && { right: buttonsWidth + 28 },
+            ]}
+            pointerEvents="box-none"
+          >
             {breakPlan && (
               <CollapsingNotice
                 mode={breakNotice.mode}
@@ -732,7 +765,10 @@ export default function ActiveTripScreen() {
         {/* Semi-visible overlay, not a solid full-width bar (design decision, 2026-09-24) — the
             mic is available throughout a trip, but shouldn't compete with the map for attention
             until a driver actually wants it. */}
-        <View style={styles.micOverlay} pointerEvents="box-none">
+        <View
+          style={[styles.micOverlay, landscape && { right: buttonsWidth + 28 }]}
+          pointerEvents="box-none"
+        >
           {/* The speed limit and the next camera sit in this stack, above the clock, so the clock opening or growing pushes them up
               instead of covering them. */}
           {(speedSign || cameraAhead || gpsSpeed) && (
@@ -835,7 +871,54 @@ export default function ActiveTripScreen() {
         </View>
       </View>
 
-      <View style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+      <PanelFrame
+        landscape={landscape}
+        styles={styles}
+        insets={insets}
+        footer={
+          <View style={styles.bottomRow}>
+            <TouchableOpacity
+              style={styles.hazardsToggle}
+              onPress={() => setHazardsOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={hazardsToggleLabel(listedHazards.length, hazardsOpen)}
+              testID="hazards-toggle-button"
+            >
+              <Icon
+                name="alert-outline"
+                size={24}
+                color={listedHazards.length > 0 ? colors.warning : colors.textDim}
+              />
+              <Text style={styles.hazardsToggleCount}>{listedHazards.length}</Text>
+              <Icon
+                name={hazardsOpen ? 'chevron-down' : 'chevron-up'}
+                size={22}
+                color={colors.textMuted}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.endButton,
+                endArmed && styles.endButtonArmed,
+                endTrip.isPending && styles.buttonDisabled,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={endArmed ? 'Tap again to end the trip' : 'End trip'}
+              disabled={endTrip.isPending}
+              onPress={handleEndTrip}
+              testID="end-trip-button"
+            >
+              {endTrip.isPending ? (
+                <ActivityIndicator color={colors.danger} />
+              ) : (
+                <Text style={[styles.endButtonText, endArmed && styles.endButtonTextArmed]}>
+                  {endArmed ? 'Tap again to end' : 'End trip'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        }
+      >
         <NoSignalChip />
         {job.data && isSharingPosition(job.data.status, true) && <PositionSharingChip />}
         <HoursSharingChip />
@@ -900,49 +983,54 @@ export default function ActiveTripScreen() {
         )}
 
         {endTrip.isError && <Text style={styles.error}>{routingErrorMessage(endTrip.error)}</Text>}
+      </PanelFrame>
+    </View>
+  );
+}
 
-        <View style={styles.bottomRow}>
-          <TouchableOpacity
-            style={styles.hazardsToggle}
-            onPress={() => setHazardsOpen((open) => !open)}
-            accessibilityRole="button"
-            accessibilityLabel={hazardsToggleLabel(listedHazards.length, hazardsOpen)}
-            testID="hazards-toggle-button"
-          >
-            <Icon
-              name="alert-outline"
-              size={24}
-              color={listedHazards.length > 0 ? colors.warning : colors.textDim}
-            />
-            <Text style={styles.hazardsToggleCount}>{listedHazards.length}</Text>
-            <Icon
-              name={hazardsOpen ? 'chevron-down' : 'chevron-up'}
-              size={22}
-              color={colors.textMuted}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.endButton,
-              endArmed && styles.endButtonArmed,
-              endTrip.isPending && styles.buttonDisabled,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={endArmed ? 'Tap again to end the trip' : 'End trip'}
-            disabled={endTrip.isPending}
-            onPress={handleEndTrip}
-            testID="end-trip-button"
-          >
-            {endTrip.isPending ? (
-              <ActivityIndicator color={colors.danger} />
-            ) : (
-              <Text style={[styles.endButtonText, endArmed && styles.endButtonTextArmed]}>
-                {endArmed ? 'Tap again to end' : 'End trip'}
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+/**
+ * The panel under the map: chips, the hazards list, the job's Arrived button and, last, hazards count and End trip. On a phone on
+ * its side it is a column beside the map instead, with everything above `footer` scrolling and the footer (End trip) pinned to the
+ * bottom, so the one button a driver must always be able to reach never scrolls away.
+ */
+function PanelFrame({
+  landscape,
+  styles,
+  insets,
+  footer,
+  children,
+}: {
+  readonly landscape: boolean;
+  readonly styles: ReturnType<typeof createStyles>;
+  readonly insets: { readonly top: number; readonly bottom: number };
+  readonly footer: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const bottom = Math.max(insets.bottom, 12) + 4;
+  if (!landscape) {
+    return (
+      <View style={[styles.panel, { paddingBottom: bottom }]}>
+        {children}
+        {footer}
       </View>
+    );
+  }
+  return (
+    <View
+      style={[
+        styles.panel,
+        styles.panelLandscape,
+        { paddingTop: insets.top + 8, paddingBottom: bottom },
+      ]}
+    >
+      <ScrollView
+        style={styles.panelScroll}
+        contentContainerStyle={styles.panelScrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {children}
+      </ScrollView>
+      {footer}
     </View>
   );
 }
@@ -953,6 +1041,17 @@ function createStyles(colors: ThemeColors) {
       flex: 1,
       backgroundColor: colors.background,
     },
+    containerLandscape: { flexDirection: 'row' },
+    // A column beside the map: rounded on the side that meets it, running the full height.
+    panelLandscape: {
+      width: 280,
+      borderTopLeftRadius: radius.sheet,
+      borderTopRightRadius: 0,
+      borderBottomLeftRadius: radius.sheet,
+      paddingTop: 16,
+    },
+    panelScroll: { flexShrink: 1, flexGrow: 0 },
+    panelScrollContent: { gap: 12, paddingBottom: 12 },
     mapArea: {
       flex: 1,
       position: 'relative',
@@ -997,8 +1096,6 @@ function createStyles(colors: ThemeColors) {
       paddingTop: 16,
       gap: 12,
     },
-    // Under the turn card, on the right, clear of the ETA card on the left.
-    recenter: { position: 'absolute', right: 16, gap: 12 },
     turnBanner: { position: 'absolute', left: 16, right: 16 },
     bottomLeft: { alignSelf: 'flex-start', gap: 12, alignItems: 'flex-start' },
     speedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
