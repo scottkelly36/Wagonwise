@@ -193,7 +193,9 @@ const envSchema = z.object({
   // password from the Zoho account's Security page, never the account password. Nothing else in WagonWise sends through this.
   ZOHO_USER: z.string().min(3).optional(),
   ZOHO_PASSWORD: z.string().min(1).optional(),
-  // Zoho's server for the account's data centre: smtp.zoho.eu (the EU one, which UK accounts use), smtp.zoho.com, smtp.zoho.in, …
+  // Zoho's SMTP server for the account's data centre. A paid, custom-domain mailbox uses the "smtppro" name (smtppro.zoho.uk for the
+  // UK data centre, where the owner's mailbox is, smtppro.zoho.eu, smtppro.zoho.com); a free or personal one uses smtp.zoho.*. A login
+  // refused with "535 Authentication Failed" on the right password usually means the wrong server.
   ZOHO_SMTP_HOST: z.string().min(1).default('smtp.zoho.eu'),
   // The name shown beside the address on a sales email.
   ZOHO_FROM_NAME: z.string().min(1).default('WagonWise'),

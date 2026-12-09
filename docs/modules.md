@@ -716,8 +716,7 @@ is saved, because trips themselves are deleted after 30 days. Backfilled from th
 **Sending an email from the notebook (2026-12-09).** `POST /staff/sales/prospects/:id/send-email` (`application/send-email.ts`) sends one email to
 the firm's saved mailbox through the owner's Zoho Mail mailbox (`ZohoSalesMailer`, nodemailer over SMTP, port 465; the sign-in and system
 emails still go through Resend and are not touched). Off unless core has `ZOHO_USER` and a `ZOHO_PASSWORD` that is an
-application-specific password from the Zoho account's Security page (`ZOHO_SMTP_HOST` defaults to `smtp.zoho.eu`, the EU data centre
-UK accounts use; `ZOHO_FROM_NAME`, `SALES_EMAIL_DAILY_CAP` default 20). `GET /staff/sales/email-status` tells the portal whether it is on. The
+application-specific password from the Zoho account's Security page (`ZOHO_SMTP_HOST` defaults to `smtp.zoho.eu` but the owner's mailbox needs **`smtppro.zoho.uk`** (paid, custom domain, UK data centre; the other servers refuse its login with `535 Authentication Failed`); `ZOHO_FROM_NAME`, `SALES_EMAIL_DAILY_CAP` default 20). `GET /staff/sales/email-status` tells the portal whether it is on. The
 portal's draft is now editable with a **Send** button that asks first (it names the address); a copy goes to the sending mailbox by Bcc.
 The sales playbook's rules are enforced in the use case, not left to care: limited companies only (a demo follow-up may go to a firm
 already in conversation), never a firm that opted out or said no, one first email, a follow-up only to a firm that has not replied and
@@ -727,7 +726,7 @@ first email); if the mail server refuses, nothing is logged, and if only the log
 entry. **Not built:** reading replies (replies land in the Zoho inbox; log "Replied" or "Opted out" by hand), open or click tracking
 (an open pixel needs recipients' consent under PECR; a per-email link code is proposed and needs a privacy-notice line first).
 `pnpm --filter @wagonwise/core sales:mailbox-test <your address>` sends one test message to check the mailbox settings.
-**Not tried against Zoho's real server** until the owner runs it.
+**Tried 2026-12-09:** two test messages (to the owner's Gmail and to support@) were accepted by `smtppro.zoho.uk`; a sales email from the portal has not been sent.
 
 `apps/core/src/modules/sales` (migration 0084): WagonWise's own list of the haulage firms being approached and a log of each
 contact, for platform staff only. Tables `sales.prospects` and `sales.entries`, both readable only in the platform scope (the
