@@ -397,8 +397,9 @@ export default function HomeScreen() {
         <View style={styles.topLeft} pointerEvents="box-none">
           {showSetupCard && (
             // Left of the map's buttons, which stay where they are: moved below a card this tall they would reach the report buttons.
-            <View style={styles.setupCard}>
+            <View style={[styles.setupCard, landscape && { marginRight: 0 }]}>
               <SetUpLorryCard
+                compact={landscape}
                 onPress={() => {
                   trackFlow('home_card_tapped');
                   router.push({ pathname: '/setup-lorry', params: { entry: 'home_card' } });
