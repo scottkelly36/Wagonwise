@@ -184,3 +184,38 @@ export const importResponseSchema = z.object({
   skipped: z.array(z.object({ name: z.string(), reason: z.enum(IMPORT_SKIP_REASONS) })),
 });
 export type ImportResponse = z.infer<typeof importResponseSchema>;
+
+/** The emails the notebook can write and send. */
+export const SALES_EMAIL_KINDS = ['cold', 'listening', 'week', 'month', 'demo'] as const;
+export const salesEmailKindSchema = z.enum(SALES_EMAIL_KINDS);
+export type SalesEmailKind = z.infer<typeof salesEmailKindSchema>;
+
+/**
+ * `POST /staff/sales/prospects/:id/send-email`: sends one email to the firm's saved company mailbox, from WagonWise's Zoho
+ * mailbox, and logs it. The server decides who the email may go to; the person only supplies the words.
+ */
+export const sendEmailRequestSchema = z.object({
+  kind: salesEmailKindSchema,
+  subject: text(200).min(1),
+  body: text(5000).min(1),
+  pitch: pitchSchema.optional(),
+});
+export type SendEmailRequest = z.infer<typeof sendEmailRequestSchema>;
+
+export const sendEmailResponseSchema = z.object({
+  prospect: prospectSchema,
+  /** Absent when the email went but could not be written to the log: log it by hand. */
+  entry: entrySchema.optional(),
+  /** How many sales emails have gone in the last 24 hours, counting this one, and the most that may. */
+  sentToday: z.number().int(),
+  dailyCap: z.number().int(),
+});
+export type SendEmailResponse = z.infer<typeof sendEmailResponseSchema>;
+
+/** `GET /staff/sales/email-status`: whether the Send button is switched on. */
+export const salesEmailStatusSchema = z.object({
+  enabled: z.boolean(),
+  from: z.string().optional(),
+  dailyCap: z.number().int(),
+});
+export type SalesEmailStatus = z.infer<typeof salesEmailStatusSchema>;

@@ -69,6 +69,7 @@ describe('sales end to end (real RLS, real scopes)', () => {
       clock: new FakeClock('2026-11-09T09:00:00.000Z'),
       dataScopes: scopes,
       callers: { getCaller: (id) => Promise.resolve(staff[id] ?? null) },
+      dailyEmailCap: 20,
     });
     app = Fastify();
     app.addHook('onRequest', (request, _reply, done) => {

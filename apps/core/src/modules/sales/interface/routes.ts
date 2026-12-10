@@ -4,6 +4,7 @@ import {
   entryIdParamsSchema,
   importRequestSchema,
   prospectIdParamsSchema,
+  sendEmailRequestSchema,
   updateProspectRequestSchema,
 } from '@wagonwise/contracts/sales';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -21,12 +22,16 @@ import {
   type SalesDeps,
   type StaffCaller,
 } from '../application/sales.js';
+import type { SalesMailer } from '../application/ports.js';
+import { sendSalesEmail } from '../application/send-email.js';
 import type { Prospect, SalesEntry } from '../domain/sales.js';
 
 export interface SalesRouteDeps {
   readonly sales: SalesDeps;
   readonly callerDirectory: CallerDirectory;
   readonly dataScopes: DataScopes;
+  readonly mailer: SalesMailer | undefined;
+  readonly dailyEmailCap: number;
 }
 
 const prospectDto = (p: Prospect) => ({
@@ -65,11 +70,17 @@ const STATUS: Record<string, number> = {
   AlreadyListed: 409,
   InvalidProspect: 400,
   InvalidEntry: 400,
+  InvalidEmail: 400,
+  NotAllowed: 409,
+  DailyCapReached: 429,
+  SendFailed: 502,
+  NotConfigured: 503,
 };
 
 /**
  * WagonWise's own sales notebook: the firms being approached and a log of each contact. Every route is for WagonWise staff
- * only, checked in the use case and by Row-Level Security under it; nothing here is ever sent to anyone.
+ * only, checked in the use case and by Row-Level Security under it. The one thing that sends is `send-email`, and only to a firm the
+ * playbook's rules allow (`application/send-email.ts`).
  */
 export function registerSalesRoutes(app: FastifyInstance, deps: SalesRouteDeps): void {
   /** The signed-in WagonWise staff member, or the reply that says why not. */
@@ -169,6 +180,39 @@ export function registerSalesRoutes(app: FastifyInstance, deps: SalesRouteDeps):
     );
     if (!result.ok) return refuse(request, reply, result.error);
     return reply.status(204).send();
+  });
+
+  app.get('/staff/sales/email-status', async (request, reply) => {
+    const caller = await asPlatform(request, reply);
+    if (caller === undefined) return reply;
+    return reply.status(200).send({
+      enabled: deps.mailer !== undefined,
+      ...(deps.mailer === undefined ? {} : { from: deps.mailer.from }),
+      dailyCap: deps.dailyEmailCap,
+    });
+  });
+
+  app.post('/staff/sales/prospects/:id/send-email', async (request, reply) => {
+    const caller = await asPlatform(request, reply);
+    if (caller === undefined) return reply;
+    const params = prospectIdParamsSchema.safeParse(request.params);
+    const body = sendEmailRequestSchema.safeParse(request.body);
+    if (!params.success || !body.success) return invalid(request, reply);
+    const result = await inPlatformScope(() =>
+      sendSalesEmail(
+        { ...deps.sales, mailer: deps.mailer, dailyCap: deps.dailyEmailCap },
+        caller,
+        makeId<'ProspectId'>(params.data.id),
+        body.data,
+      ),
+    );
+    if (!result.ok) return refuse(request, reply, result.error);
+    return reply.status(200).send({
+      prospect: prospectDto(result.value.prospect),
+      ...(result.value.entry === undefined ? {} : { entry: entryDto(result.value.entry) }),
+      sentToday: result.value.sentToday,
+      dailyCap: result.value.dailyCap,
+    });
   });
 
   app.post('/staff/sales/import', async (request, reply) => {

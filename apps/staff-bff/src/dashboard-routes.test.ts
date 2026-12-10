@@ -324,3 +324,51 @@ describe('the moved dashboard pages (P2-M1.12c)', () => {
     expect(core.calls).toEqual([]);
   });
 });
+
+describe('sending a sales email from the notebook', () => {
+  it('forwards the email and core’s refusal reason to the portal', async () => {
+    const { app, core } = buildApp();
+    core.nextResponse = { status: 409, body: { tag: 'NotAllowed', reason: 'too_soon' } };
+    const res = await app.inject({
+      method: 'POST',
+      url: `/staff/sales/prospects/${ID}/send-email`,
+      headers: AUTH,
+      payload: { kind: 'cold', subject: 'A quick question', body: 'Hello' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ tag: 'NotAllowed', reason: 'too_soon' });
+    expect(core.calls[0]).toMatchObject({
+      method: 'POST',
+      path: `/staff/sales/prospects/${ID}/send-email`,
+    });
+  });
+
+  it('400s an unknown kind or an empty subject without calling core', async () => {
+    const { app, core } = buildApp();
+    for (const payload of [
+      { kind: 'blast', subject: 'Hi', body: 'Hello' },
+      { kind: 'cold', subject: '', body: 'Hello' },
+    ]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/staff/sales/prospects/${ID}/send-email`,
+        headers: AUTH,
+        payload,
+      });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(core.calls).toEqual([]);
+  });
+
+  it('reports whether sending is switched on', async () => {
+    const { app, core } = buildApp();
+    core.nextResponse = { status: 200, body: { enabled: false, dailyCap: 20 } };
+    const res = await app.inject({
+      method: 'GET',
+      url: '/staff/sales/email-status',
+      headers: AUTH,
+    });
+    expect(res.json()).toEqual({ enabled: false, dailyCap: 20 });
+    expect(core.calls[0]).toMatchObject({ path: '/staff/sales/email-status' });
+  });
+});
