@@ -194,9 +194,14 @@ in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScrip
   display), which a real drive would also have; the fixes were fake, so real GPS with the phone in a pocket, battery savers and a long run are untested; Oppo blocked
   `adb` permission grants, so location "all the time" and the mock-location app were set by hand; the simulator's Wi-Fi link died when the screen first went off over a
   temporary `adb tcpip` link, so use Android's Wireless debugging (it reconnects without pairing once trusted).
+- **Hazard-ahead alert with two buttons: works (2026-12-15, spike 2d).** The phone's JavaScript decides when a hazard is within 800 m ahead on the route (in the real app, the
+  existing voice-warning rule) and calls `showAlert`; the car shows a library `Alert` through `AppManager.showAlert`: the title ("Low bridge ahead"), "640 yd · 4.0 m. Is it
+  still there?", a countdown bar (12 seconds), and the buttons **Still there** and **Not there**. The turn banner moves aside to the top right and the estimate card is hidden
+  while it shows (the host lays it out). A press, or the timeout, comes back to JavaScript as an `onAlertAction` event (`confirm`, `deny`, `timeout`), seen working; the
+  press was a click on the simulator's screen. Not built: the faster-route offer (the same two buttons), spoken warnings, and sending the answer to the hazard service.
 - **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
   **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
-  closure, camera, parking and fuel markers, the speed sign, the "hazard ahead" alert and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+  closure, camera, parking and fuel markers, the speed sign, the faster-route offer; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
 - **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
   `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
