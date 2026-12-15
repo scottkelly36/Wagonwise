@@ -187,7 +187,14 @@ in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScrip
   readable at 800 x 400. Two things found: MapLibre sizes an image by the bitmap's own density, so a bitmap made on the phone came out about a quarter of the size until its
   density was set to 160; and Metro run in CI mode does not watch files, so an edited screen is not served until it is restarted. Distances show in yards under about half a mile
   and in miles after (UK signs). Closure, camera, parking and fuel pins would be more symbol layers in the same way.
-- **Not tested:** the phone screen off or the app in the background with real location events (Spike 1 says only event-driven code keeps running); the car's own
+- **Locked phone: works (2026-12-15, spike 2c, a few minutes only).** Fake GPS fed through Android's own location system (test providers, one fix a second along the
+  route, 19 m/s) reached the app through `expo-location`'s background task (a foreground service); that JavaScript worked out the trip and sent it to the car. With the lock
+  screen up and the phone's screen black (`isKeyguardShowing=true`), about 100 consecutive fixes arrived with no gap over 3 seconds, and the car banner, estimate, arrow and
+  route kept moving at 28 to 30 frames a second. Caveats: the car link keeps Android awake (a `CarService` wake lock and a bright-screen lock from Android Auto's virtual
+  display), which a real drive would also have; the fixes were fake, so real GPS with the phone in a pocket, battery savers and a long run are untested; Oppo blocked
+  `adb` permission grants, so location "all the time" and the mock-location app were set by hand; the simulator's Wi-Fi link died when the screen first went off over a
+  temporary `adb tcpip` link, so use Android's Wireless debugging (it reconnects without pairing once trusted).
+- **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
   **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
   closure, camera, parking and fuel markers, the speed sign, the "hazard ahead" alert and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
