@@ -209,6 +209,16 @@ in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScrip
   disc with a black diagonal for the national limit, and a "43 mph GPS" box beside it, a number only with no warning colour (the phone's rule); nothing is drawn for a limit the
   phone does not know. The phone's JavaScript sends it with `setSpeed`; sizes scale with the car's dpi. **Seen:** the ring with "40" and the box at 43 mph, on the simulator at
   800 x 400. **Not seen:** the national-limit disc and the no-sign case (the link to the phone failed before the run that would show them; code is in place).
+- **Cold start from the car: passes, with a large margin (2026-12-15, spike 3, one run).** A release build (the bundled JavaScript, the real way an install runs; debug-signed, not
+  shrunk) with the app fully closed. The simulator connected and Android Auto opened the app on its own (it resumes the last navigation app), starting its process **for the car
+  service, with no phone screen** (no activity started). The car service starts the app's React Native host itself (`ReactHost.start()`; needs a `compileOnly` dependency on
+  `react-android`, and the app entry must load the car code first and on its own, because with nothing rendered the screens' code never runs). Timeline, from the process
+  starting: **+175 ms** car session created and the host started, **+296 ms** map style read from phone storage, **+336 ms** React context ready, **+455 ms** JavaScript running (style
+  set, car map loaded at +460), **+1,458 ms** first trip from JavaScript, **+1,482 ms** the car showing it. About **1.5 seconds** against Google's ten (`DR-2`, `DR-3`). The right
+  map showed straight away because the style is now kept in phone storage (set once by JavaScript, read by the car side). **Caveats:** one run, one mid-range phone (Oppo CPH2025,
+  Android 13); the app had been run before, so the code was in the file cache (the first launch after a phone restart or an app update will be slower: not measured); the spike's
+  JavaScript is small, while the real app also has to read its stored trip and routes, so the headless path should load only what the car needs, not the screens; the trip itself
+  was fake. Not tested: the app process dying **during** a trip with the car connected.
 - **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
   **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
   closure, camera, parking and fuel markers, the national-limit and no-sign variants of the speed sign; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
@@ -226,7 +236,7 @@ The dev client needs Metro (`CI=1 npx expo start --dev-client`) and `adb reverse
 
 ## Go or no-go: Android Auto (written 2026-12-15, after both spikes; the owner decides)
 
-**My read: go on Android Auto, staged, with one early check that can still stop it (the cold start, below). CarPlay stays after it.** Nothing the spikes found is a stop. What is proven is
+**My read: go on Android Auto, staged (the owner said go on 2026-12-15; the cold-start check below has passed). CarPlay stays after it.** Nothing the spikes found is a stop. What is proven is
 the hard, uncertain part; what is left is mostly ordinary build work plus Google's review, which is the one outside party that can say no.
 
 **Proven on a real phone and the simulator (2026-11-08 to 2026-12-15, all on a throwaway branch):**
@@ -238,9 +248,9 @@ the hard, uncertain part; what is left is mostly ordinary build work plus Google
 
 **Not proven, and what each could cost (biggest first):**
 
-1. **Cold start from the car.** If the driver plugs in with the app closed, the car service starts with no JavaScript, and today the trip and routing live in JavaScript (the spike always had
-   the app open first, which is also why the map style had to be set by JavaScript). Starting the app's JavaScript without a screen, or moving what the car needs into native code, is the
-   largest piece of design work and the check most likely to change the plan. `DR-2` and `DR-3` allow ten seconds. **Check this first.**
+1. **Cold start from the car: checked 2026-12-15 (spike 3) and passed.** The car service started the app's JavaScript with no screen and showed a trip about 1.5 seconds after the process
+   started (Google allows ten). What is left of it: a slower first launch after a restart or update, the real app's stored state and routes loading in that headless path, and the app
+   being killed mid-trip with the car connected.
 2. **Google's review.** Open questions: whether a hazard or camera warning may use the navigation audio channel (`DD-1`), the allowlist of Google's hosts in place of the spike's allow-all, the turn
    notifications (`NF-3`), the instrument cluster (`NF-4`) and requests from Assistant (`NF-6`). A rejection means changes and a resubmission, not the end, but it sets the date.
 3. **Real driving.** Fake GPS for minutes is not a real cab: hours, a phone in a pocket, battery savers (Oppo and others), heat, a real head unit and larger screens. Needs the pilot driver or a
@@ -255,11 +265,11 @@ the privacy changes) one to two weeks; the features on the car screen (real haza
 and test tracks a week or two more, mostly waiting. No server change is expected and no new running cost was found: it runs on the phone and uses the same routing and map allowance.
 Android Auto needs nothing from Google first (the only fee found is the Play account already held). Each release then carries a native build on both stores.
 
-**What would turn this into a no:** the cold start cannot be made to work inside ten seconds; Google refuses hazard warnings on the navigation channel and the rest is not worth shipping; or the owner
+**What would turn this into a no:** the real app's headless start proves much slower than the spike's (the cold-start check passed on the spike); Google refuses hazard warnings on the navigation channel and the rest is not worth shipping; or the owner
 judges the time better spent on getting a first paying firm (running costs were the owner's concern in December 2026). This is a feature drivers asked for; it is not itself revenue, and it does not help
 iPhone drivers, which is why CarPlay is a separate, later decision (needs the Mac).
 
-**Suggested next step if the answer is go:** check the cold start on the spike branch first (about a day), then decide whether to build the foundations. If it fails, stop there at little cost.
+**Next step (the owner said go on 2026-12-15, and the cold-start check has passed):** build the foundations in the real app (not the spike branch): a small headless entry that loads only what the car needs, the module and manifest, the stored map style, the real route and location feed, test-drive mode, the host allowlist. Then the privacy and store changes, then the features.
 **What to say outside:** still "planned, not available yet". Do not say it works with a particular car, or that it is available, until it is released.
 
 ## Order
@@ -315,4 +325,4 @@ The form is behind Apple sign-in and was not read, so this is what it is likely 
 3. **A Mac** for CarPlay: borrow, buy or rent. Needed before the CarPlay build is testable. Add to the waiting list for EAS Simulator meanwhile?
 4. **The first version of the car screen:** the "goes onto both" list above, with voice hazard reporting, SOS, profile choice and job acceptance decided separately. Agreed?
 5. **Background location:** agree that the spike tests it, and that the privacy notice, consent screen and store forms are updated with the release, not after.
-6. **Go or no-go on Android Auto** (2026-12-15): my read is go, staged, with the cold-start check first (see "Go or no-go" above). The owner decides, and whether it comes before or after the sales work.
+6. **Go or no-go on Android Auto** (2026-12-15): **the owner said go on 2026-12-15** (staged; the cold-start check passed, see "Go or no-go" above). Open: whether it comes before or after the sales work.
