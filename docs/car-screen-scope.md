@@ -1,7 +1,7 @@
 # Android Auto and Apple CarPlay: scope
 
 Scoped 2026-11-08, extended the same day with a feature-by-feature audit and a plan for testing. Drivers have asked for it, so the owner moved
-it up the list (it was an idea in `phase-5-ideas.md`, section E). **Not started: no code has been written.** What was read is named below, and
+it up the list (it was an idea in `phase-5-ideas.md`, section E). **Not built for real:** the Android spikes (background tracking and a car screen) ran on a throwaway branch, results in "Spike 1" and "Spike 2" below; nothing is in `main`. What was read is named below, and
 what was not read or could not be confirmed is said so.
 
 ## What it is
@@ -163,6 +163,39 @@ background-location permission). Each position and a two-second heartbeat timer 
   Play's background-location declaration. The installed app has none of these today (checked in its manifest).
 - Google's location service also asks the driver to turn on **Location Accuracy** the first time (a dialog); the app should expect and explain it.
 
+## Spike 2: the car screen on Android (code written 2026-11-13 to 15, first run and recorded 2026-12-15)
+
+**What was built** (throwaway, local branch `spike-android-auto`, never for main; a native Expo module `apps/driver-app/modules/car-bridge`, written in November
+and not recorded until now): a car service `WagonWiseCarService` (Car App Library 1.4.0, the `NAVIGATION` category, declared in the module's own manifest, so no config
+plugin); `NavScreen`, one `NavigationTemplate` (turn banner from `RoutingInfo`, time and distance from `TravelEstimate`, a **Test drive** button, and a message when
+there is no trip); `MapSurfaceRenderer` (a `VirtualDisplay` on the car's surface with a MapLibre `MapView` in texture mode inside a `Presentation`, the camera following
+the trip, tilted 45 degrees, capped at 30 frames a second); `TestDrive` (a simulated drive at 19 m/s along the A69, Google's `NF-7` in miniature); `CarTripState` (one
+in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, `clearTrip`, `setStyleUrl`, `isCarConnected`).
+
+**Run on** a real phone (Oppo CPH2025, Android 13, Android Auto 17.9) against the Desktop Head Unit 2.0 (surface 800 x 400 at 160 dpi), over Wi-Fi debugging.
+
+- **Can Expo carry it: yes.** The module's manifest merges into the app's, the service registers, and the app appears in the car's app list. No config plugin needed.
+- **MapLibre on the car surface: works.** It draws the same MapTiler streets style as the phone once the app's JavaScript has set the style (`setStyleUrl`); until then the
+  car side, which starts without any JavaScript, falls back to MapLibre's demo world map (seen). So the style must be stored natively in a real build. Over the minute
+  watched the logged rate was 29.4 to 29.8 frames a second (the cap is 30) with the simulated drive and JavaScript trip updates running. The render time the listener reports read
+  0.0, so it says nothing.
+- **Trip state from JavaScript to the car: works end to end.** `setTrip` once a second from the phone app produced the banner "3848 m, Turn right onto the A1", the
+  estimate "11 min, 12:52, 8.0 mi" and the map and route line moving. The template is replaced at most once a second in code, because the host limits refreshes.
+- **Not tested:** the phone screen off or the app in the background with real location events (Spike 1 says only event-driven code keeps running); the car's own
+  **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up); long runs, a low-end phone, heat; hazard, closure and camera markers, the
+  speed sign, alerts and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+  Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
+- **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
+  `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
+- **Read:** **go with changes** (the owner decides). Nothing here is a stop. The unproven part is the same as Spike 1's: real navigation with the phone locked, and the privacy
+  change that comes with background location.
+
+**Testing notes (2026-12-15).** Android Auto **cannot be installed on the Play Store emulator image** (`Pixel_6_Play`, Android 17) or on the Fire/LineageOS tablet
+(Play says "isn't compatible with your device anymore"): use a real phone. The simulator `desktop-head-unit.exe` **must run in its own console window**: with its input
+redirected or closed it quits the moment it connects. The phone's **head unit server takes one connection**: stop and start it before every run, and run `adb forward tcp:5277
+tcp:5277` right after. On the Oppo phone the USB link reset every few seconds (a "what to do with the device" pop-up) and the connection died, so use `adb tcpip 5555` and `adb connect <phone ip>:5555`, then unplug.
+The dev client needs Metro (`CI=1 npx expo start --dev-client`) and `adb reverse tcp:8081 tcp:8081`; build the APK for the phone's chip (`reactNativeArchitectures=arm64-v8a`).
+
 ## Order
 
 0. **Ask Apple for the navigation entitlement** (draft below). **Done: the owner submitted the request on 2026-11-08**, with the six navigation screenshots
@@ -178,8 +211,9 @@ background-location permission). Each position and a two-second heartbeat timer 
    Head Unit 2.0 are installed in the SDK, and a Play Store virtual device, `Pixel_6_Play`, exists (it has Android Auto and the Play Store on it already). Still
    to do by hand on it: Android Auto's terms and developer mode, which only the owner can accept (see below).
 2. **A spike on Android Auto, on a throwaway branch.** Answers, in this order: ~~can the app keep navigating with the phone screen off~~ **(yes, with a foreground
-   service; timers stop: Spike 1)**; can the MapLibre map be drawn on the car surface at navigation speed; how the trip state reaches the car service;
-   can Expo carry it. _Done when:_ a go, go-with-changes or stop decision and the effort, written here. A custom build, not over the air.
+   service; timers stop: Spike 1)**; ~~can the MapLibre map be drawn on the car surface at navigation speed~~ **(yes, about 30 frames a second on a phone and the simulator: Spike 2)**;
+   ~~how the trip state reaches the car service~~ **(JavaScript calls a native module: Spike 2)**; ~~can Expo carry it~~ **(yes: Spike 2)**. **Mostly done 2026-12-15: go with changes;**
+   what is left is real navigation with the screen off, and the effort, once the owner has decided. A custom build, not over the air.
 3. **Build Android Auto** if the spike says go: test-drive mode, navigation intents, templates for the features above, Play review.
 4. **CarPlay** once Apple has granted the entitlement **and a Mac is available**: the same features through CarPlay's templates. **Both this and Android Auto are deferred
    (owner, 2026-11-11) until the toll and low emission zone work is finished.**
