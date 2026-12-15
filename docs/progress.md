@@ -72,8 +72,8 @@ change (new package, plugin or permission) needs `version` bumped and a Play bui
   replies in the Sales notebook.
 - **Point-mapped low bridges, check on the live router** (built 2026-11-13 after a driver's review; `modules.md`, "Hazards from OpenStreetMap"): plan a route for a 4 m
   vehicle along a road with one (for example through 53.9410, -1.0916 in York, 3.35 m) and see that it goes round. The driver's own route and vehicle are still not known.
-- **CarPlay and Android Auto:** Apple granted the navigation entitlement (2026-11-11; enable it on the App ID and make a new provisioning profile). The owner lifted the hold on 2026-11-13: a full spike of both, as soon as a Mac is
-  to hand (Apple's CarPlay simulator), then a native build (version bump) and App Review. Scope and open questions: `car-screen-scope.md`.
+- **CarPlay and Android Auto:** Apple granted the entitlement (2026-11-11; enable it on the App ID, new provisioning profile). Hold lifted 2026-11-13: spike both; CarPlay waits for a Mac.
+  **Android spike done 2026-12-15: the car screen runs; go with changes (owner decides); locked-phone navigation untested.** Results: `car-screen-scope.md`.
 - **Privacy documents:** keep `privacy-review.md` and the Play and Apple data forms in step with the notice; the signature row and the
   "photos and signatures" wording are new (2026-11-11). Update the DPA and DPIA from `privacy-review.md`; fill any `[brackets]`; the
   restriction audit around Hexham; turn on Resend failure alerts (the webhook is built).
