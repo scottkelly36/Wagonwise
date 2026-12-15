@@ -199,9 +199,14 @@ in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScrip
   still there?", a countdown bar (12 seconds), and the buttons **Still there** and **Not there**. The turn banner moves aside to the top right and the estimate card is hidden
   while it shows (the host lays it out). A press, or the timeout, comes back to JavaScript as an `onAlertAction` event (`confirm`, `deny`, `timeout`), seen working; the
   press was a click on the simulator's screen. Not built: the faster-route offer (the same two buttons), spoken warnings, and sending the answer to the hazard service.
+- **Faster-route offer: works (2026-12-15, spike 2e).** The same alert with the phone's own wording and buttons: "Faster route: saves 6 minutes", "20 minutes instead of 26
+  minutes, counting traffic.", **Switch** and **Keep current route**, a 60-second countdown (the phone's card also waits a minute). **Switch** came back to JavaScript as
+  `confirm` and the car's estimate dropped by the saving; nothing changes without a press. Found: the car **cuts the second line** ("counting traffic" became "co..."), so
+  the wording must be short enough, and the alert's buttons sit lower than in the hazard alert. Not done: actually changing the route (in the real app the phone's existing
+  logic does that and sends the new line with `setRoute`).
 - **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
   **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
-  closure, camera, parking and fuel markers, the speed sign, the faster-route offer; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+  closure, camera, parking and fuel markers, the speed sign; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
 - **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
   `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
