@@ -94,6 +94,11 @@
       "import": "./dist/sales.js",
       "default": "./dist/sales.js"
     },
+    "./sales-email-layout": {
+      "types": "./dist/sales-email-layout.d.ts",
+      "import": "./dist/sales-email-layout.js",
+      "default": "./dist/sales-email-layout.js"
+    },
     "./costing": {
       "types": "./dist/costing.d.ts",
       "import": "./dist/costing.js",

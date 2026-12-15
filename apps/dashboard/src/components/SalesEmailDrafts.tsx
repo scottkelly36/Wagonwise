@@ -10,10 +10,12 @@ import {
   FOUND_LABELS,
   FOUND_OPTIONS,
   hasPlaceholder,
+  lookFor,
   mailtoLink,
   PROBLEM_LABELS,
   PROBLEMS,
   problemFor,
+  renderDraft,
   sendRefusalMessage,
   type DraftKind,
   type Found,
@@ -101,7 +103,16 @@ export function SalesEmailDrafts({
   const draftId = `${draft.subject}\n${draft.body}`;
   // A change to a choice above writes a fresh draft, so edits made to the old one are dropped with it.
   const current = edited !== null && edited.from === draftId ? edited : { ...draft, from: draftId };
-  const text = `Subject: ${current.subject}\n\n${current.body}`;
+  const settings = useMemo(
+    () => ({ kind, problem, found, ...remembered }),
+    [kind, problem, found, remembered],
+  );
+  // The words are what is edited; the headline, signature and company footer are added around them, here and when it is sent.
+  const rendered = useMemo(
+    () => renderDraft({ subject: current.subject, body: current.body }, settings),
+    [current.subject, current.body, settings],
+  );
+  const text = `Subject: ${current.subject}\n\n${rendered.text}`;
 
   const send = useMutation({
     mutationFn: () =>
@@ -110,6 +121,7 @@ export function SalesEmailDrafts({
           kind,
           subject: current.subject,
           body: current.body,
+          look: lookFor(settings),
           // The problem led with is only a pitch for the cold and listening emails, which are the ones that raise one.
           ...(kind === 'cold' || kind === 'listening' ? { pitch: pitchFor(problem) } : {}),
         }),
@@ -239,7 +251,7 @@ export function SalesEmailDrafts({
         />
       </label>
       <label className="block mb-12">
-        <span className="block">Email</span>
+        <span className="block">Your words (the headline, signature and footer are added)</span>
         <textarea
           value={current.body}
           rows={16}
@@ -249,6 +261,22 @@ export function SalesEmailDrafts({
           data-testid="email-draft"
         />
       </label>
+      <div className="mb-12">
+        <span className="block">How it will look</span>
+        <iframe
+          title="How the email will look"
+          sandbox=""
+          srcDoc={rendered.html}
+          style={{
+            width: '100%',
+            height: 620,
+            border: '1px solid #d9e1ee',
+            borderRadius: 8,
+            background: '#fff',
+          }}
+          data-testid="email-preview"
+        />
+      </div>
       {placeholder && (
         <p className="text-13">There is a [bracket] left to fill in. Replace it before sending.</p>
       )}
@@ -275,7 +303,11 @@ export function SalesEmailDrafts({
         >
           Copy
         </button>
-        {firm.email !== undefined && <a href={mailtoLink(firm.email, current)}>Open in my email</a>}
+        {firm.email !== undefined && (
+          <a href={mailtoLink(firm.email, { subject: current.subject, body: rendered.text })}>
+            Open in my email
+          </a>
+        )}
         <button type="button" onClick={() => setOpen(false)}>
           Close
         </button>
@@ -283,7 +315,7 @@ export function SalesEmailDrafts({
       <p className="text-muted text-13">
         {canSend
           ? `Sending logs the contact and sets a follow-up in a week. A copy comes to ${status.data?.from ?? 'the sales mailbox'}. At most ${status.data?.dailyCap ?? 20} a day.`
-          : 'Square brackets are for you to fill in. After you send it yourself, log the contact below.'}
+          : 'Copy and Open in my email use the plain-text version, without the styling. Square brackets are for you to fill in. After you send it yourself, log the contact below.'}
       </p>
     </section>
   );
