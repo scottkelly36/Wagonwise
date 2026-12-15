@@ -224,6 +224,44 @@ redirected or closed it quits the moment it connects. The phone's **head unit se
 tcp:5277` right after. On the Oppo phone the USB link reset every few seconds (a "what to do with the device" pop-up) and the connection died, so use `adb tcpip 5555` and `adb connect <phone ip>:5555`, then unplug.
 The dev client needs Metro (`CI=1 npx expo start --dev-client`) and `adb reverse tcp:8081 tcp:8081`; build the APK for the phone's chip (`reactNativeArchitectures=arm64-v8a`).
 
+## Go or no-go: Android Auto (written 2026-12-15, after both spikes; the owner decides)
+
+**My read: go on Android Auto, staged, with one early check that can still stop it (the cold start, below). CarPlay stays after it.** Nothing the spikes found is a stop. What is proven is
+the hard, uncertain part; what is left is mostly ordinary build work plus Google's review, which is the one outside party that can say no.
+
+**Proven on a real phone and the simulator (2026-11-08 to 2026-12-15, all on a throwaway branch):**
+
+- Expo can carry a car service (a native module and its own manifest; no config plugin). The phone's JavaScript can feed the car the route, trip, hazards, speed and alerts.
+- The map (MapLibre, our MapTiler style) draws on the car screen at about 30 frames a second, with the lorry arrow, hazards on the route and the phone's look.
+- Navigation keeps going with the phone locked: about 100 fixes in a row with no gap over 3 seconds, through the app's background location and the car (fake GPS, a few minutes).
+- The turn banner, estimate, "hazard ahead" alert, "faster route" offer (**Switch** and **Keep current route**) and the speed limit sign all work, with answers coming back to the phone's code.
+
+**Not proven, and what each could cost (biggest first):**
+
+1. **Cold start from the car.** If the driver plugs in with the app closed, the car service starts with no JavaScript, and today the trip and routing live in JavaScript (the spike always had
+   the app open first, which is also why the map style had to be set by JavaScript). Starting the app's JavaScript without a screen, or moving what the car needs into native code, is the
+   largest piece of design work and the check most likely to change the plan. `DR-2` and `DR-3` allow ten seconds. **Check this first.**
+2. **Google's review.** Open questions: whether a hazard or camera warning may use the navigation audio channel (`DD-1`), the allowlist of Google's hosts in place of the spike's allow-all, the turn
+   notifications (`NF-3`), the instrument cluster (`NF-4`) and requests from Assistant (`NF-6`). A rejection means changes and a resubmission, not the end, but it sets the date.
+3. **Real driving.** Fake GPS for minutes is not a real cab: hours, a phone in a pocket, battery savers (Oppo and others), heat, a real head unit and larger screens. Needs the pilot driver or a
+   real drive in the lorry; the spike has none of this.
+4. **Privacy.** Background location changes "shared only while the app is open". The notice, the consent wording, Google's background-location declaration and the data-safety form go out **with**
+   the release (Order, step 5). Not a technical risk, but a release blocker.
+5. **Effort to keep one source of truth.** The car must show what the phone decides (route, next turn, alerts), not its own copy; the spike did this by hand with made-up data. Real hazards, closures, cameras,
+   parking, fuel and the real route are the bulk of the building.
+
+**Rough size, a guess and not measured:** foundations (the module in the real app, the cold start, the real route and location feed, test-drive mode `NF-7`, the host allowlist, the style stored natively,
+the privacy changes) one to two weeks; the features on the car screen (real hazards and alerts, offers, speed, closures and cameras, parking and fuel, `NF-3`, `NF-4`, `NF-6`) two to three; Google's review
+and test tracks a week or two more, mostly waiting. No server change is expected and no new running cost was found: it runs on the phone and uses the same routing and map allowance.
+Android Auto needs nothing from Google first (the only fee found is the Play account already held). Each release then carries a native build on both stores.
+
+**What would turn this into a no:** the cold start cannot be made to work inside ten seconds; Google refuses hazard warnings on the navigation channel and the rest is not worth shipping; or the owner
+judges the time better spent on getting a first paying firm (running costs were the owner's concern in December 2026). This is a feature drivers asked for; it is not itself revenue, and it does not help
+iPhone drivers, which is why CarPlay is a separate, later decision (needs the Mac).
+
+**Suggested next step if the answer is go:** check the cold start on the spike branch first (about a day), then decide whether to build the foundations. If it fails, stop there at little cost.
+**What to say outside:** still "planned, not available yet". Do not say it works with a particular car, or that it is available, until it is released.
+
 ## Order
 
 0. **Ask Apple for the navigation entitlement** (draft below). **Done: the owner submitted the request on 2026-11-08**, with the six navigation screenshots
@@ -277,3 +315,4 @@ The form is behind Apple sign-in and was not read, so this is what it is likely 
 3. **A Mac** for CarPlay: borrow, buy or rent. Needed before the CarPlay build is testable. Add to the waiting list for EAS Simulator meanwhile?
 4. **The first version of the car screen:** the "goes onto both" list above, with voice hazard reporting, SOS, profile choice and job acceptance decided separately. Agreed?
 5. **Background location:** agree that the spike tests it, and that the privacy notice, consent screen and store forms are updated with the release, not after.
+6. **Go or no-go on Android Auto** (2026-12-15): my read is go, staged, with the cold-start check first (see "Go or no-go" above). The owner decides, and whether it comes before or after the sales work.
