@@ -170,7 +170,7 @@ and not recorded until now): a car service `WagonWiseCarService` (Car App Librar
 plugin); `NavScreen`, one `NavigationTemplate` (turn banner from `RoutingInfo`, time and distance from `TravelEstimate`, a **Test drive** button, and a message when
 there is no trip); `MapSurfaceRenderer` (a `VirtualDisplay` on the car's surface with a MapLibre `MapView` in texture mode inside a `Presentation`, the camera following
 the trip, tilted 45 degrees, capped at 30 frames a second); `TestDrive` (a simulated drive at 19 m/s along the A69, Google's `NF-7` in miniature); `CarTripState` (one
-in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, `clearTrip`, `setStyleUrl`, `isCarConnected`).
+in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScript calls `setTrip`, `clearTrip`, `setRoute`, `setHazards`, `setStyleUrl`, `isCarConnected`).
 
 **Run on** a real phone (Oppo CPH2025, Android 13, Android Auto 17.9) against the Desktop Head Unit 2.0 (surface 800 x 400 at 160 dpi), over Wi-Fi debugging.
 
@@ -181,9 +181,15 @@ in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, 
   0.0, so it says nothing.
 - **Trip state from JavaScript to the car: works end to end.** `setTrip` once a second from the phone app produced the banner "3848 m, Turn right onto the A1", the
   estimate "11 min, 12:52, 8.0 mi" and the map and route line moving. The template is replaced at most once a second in code, because the host limits refreshes.
+- **Vehicle arrow, hazards and the route from the app: work (2026-12-15, spike 2b).** The app's JavaScript calls `setRoute` (the line to draw) and `setHazards` (the pins it
+  already shows); the car draws them as MapLibre symbol layers in the phone's look (white-edged rounded square, red or amber, "!"; a blue arrow always pointing up, the camera
+  turned to the heading, zoom 16, 45 degrees tilt, the position held low as on the phone) and the car never plans or queries. Seen: the pin on the route line ahead of the arrow,
+  readable at 800 x 400. Two things found: MapLibre sizes an image by the bitmap's own density, so a bitmap made on the phone came out about a quarter of the size until its
+  density was set to 160; and Metro run in CI mode does not watch files, so an edited screen is not served until it is restarted. Distances show in yards under about half a mile
+  and in miles after (UK signs). Closure, camera, parking and fuel pins would be more symbol layers in the same way.
 - **Not tested:** the phone screen off or the app in the background with real location events (Spike 1 says only event-driven code keeps running); the car's own
-  **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up); long runs, a low-end phone, heat; hazard, closure and camera markers, the
-  speed sign, alerts and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+  **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
+  closure, camera, parking and fuel markers, the speed sign, the "hazard ahead" alert and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
 - **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
   `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
