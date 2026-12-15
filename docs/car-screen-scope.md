@@ -170,7 +170,7 @@ and not recorded until now): a car service `WagonWiseCarService` (Car App Librar
 plugin); `NavScreen`, one `NavigationTemplate` (turn banner from `RoutingInfo`, time and distance from `TravelEstimate`, a **Test drive** button, and a message when
 there is no trip); `MapSurfaceRenderer` (a `VirtualDisplay` on the car's surface with a MapLibre `MapView` in texture mode inside a `Presentation`, the camera following
 the trip, tilted 45 degrees, capped at 30 frames a second); `TestDrive` (a simulated drive at 19 m/s along the A69, Google's `NF-7` in miniature); `CarTripState` (one
-in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, `clearTrip`, `setStyleUrl`, `isCarConnected`).
+in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScript calls `setTrip`, `clearTrip`, `setRoute`, `setHazards`, `setStyleUrl`, `isCarConnected`).
 
 **Run on** a real phone (Oppo CPH2025, Android 13, Android Auto 17.9) against the Desktop Head Unit 2.0 (surface 800 x 400 at 160 dpi), over Wi-Fi debugging.
 
@@ -181,9 +181,47 @@ in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, 
   0.0, so it says nothing.
 - **Trip state from JavaScript to the car: works end to end.** `setTrip` once a second from the phone app produced the banner "3848 m, Turn right onto the A1", the
   estimate "11 min, 12:52, 8.0 mi" and the map and route line moving. The template is replaced at most once a second in code, because the host limits refreshes.
-- **Not tested:** the phone screen off or the app in the background with real location events (Spike 1 says only event-driven code keeps running); the car's own
-  **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up); long runs, a low-end phone, heat; hazard, closure and camera markers, the
-  speed sign, alerts and the two-button offers; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+- **Vehicle arrow, hazards and the route from the app: work (2026-12-15, spike 2b).** The app's JavaScript calls `setRoute` (the line to draw) and `setHazards` (the pins it
+  already shows); the car draws them as MapLibre symbol layers in the phone's look (white-edged rounded square, red or amber, "!"; a blue arrow always pointing up, the camera
+  turned to the heading, zoom 16, 45 degrees tilt, the position held low as on the phone) and the car never plans or queries. Seen: the pin on the route line ahead of the arrow,
+  readable at 800 x 400. Two things found: MapLibre sizes an image by the bitmap's own density, so a bitmap made on the phone came out about a quarter of the size until its
+  density was set to 160; and Metro run in CI mode does not watch files, so an edited screen is not served until it is restarted. Distances show in yards under about half a mile
+  and in miles after (UK signs). Closure, camera, parking and fuel pins would be more symbol layers in the same way.
+- **Locked phone: works (2026-12-15, spike 2c, a few minutes only).** Fake GPS fed through Android's own location system (test providers, one fix a second along the
+  route, 19 m/s) reached the app through `expo-location`'s background task (a foreground service); that JavaScript worked out the trip and sent it to the car. With the lock
+  screen up and the phone's screen black (`isKeyguardShowing=true`), about 100 consecutive fixes arrived with no gap over 3 seconds, and the car banner, estimate, arrow and
+  route kept moving at 28 to 30 frames a second. Caveats: the car link keeps Android awake (a `CarService` wake lock and a bright-screen lock from Android Auto's virtual
+  display), which a real drive would also have; the fixes were fake, so real GPS with the phone in a pocket, battery savers and a long run are untested; Oppo blocked
+  `adb` permission grants, so location "all the time" and the mock-location app were set by hand; the simulator's Wi-Fi link died when the screen first went off over a
+  temporary `adb tcpip` link, so use Android's Wireless debugging (it reconnects without pairing once trusted).
+- **Hazard-ahead alert with two buttons: works (2026-12-15, spike 2d).** The phone's JavaScript decides when a hazard is within 800 m ahead on the route (in the real app, the
+  existing voice-warning rule) and calls `showAlert`; the car shows a library `Alert` through `AppManager.showAlert`: the title ("Low bridge ahead"), "640 yd · 4.0 m. Is it
+  still there?", a countdown bar (12 seconds), and the buttons **Still there** and **Not there**. The turn banner moves aside to the top right and the estimate card is hidden
+  while it shows (the host lays it out). A press, or the timeout, comes back to JavaScript as an `onAlertAction` event (`confirm`, `deny`, `timeout`), seen working; the
+  press was a click on the simulator's screen. Not built: the faster-route offer (the same two buttons), spoken warnings, and sending the answer to the hazard service.
+- **Faster-route offer: works (2026-12-15, spike 2e).** The same alert with the phone's own wording and buttons: "Faster route: saves 6 minutes", "20 minutes instead of 26
+  minutes, counting traffic.", **Switch** and **Keep current route**, a 60-second countdown (the phone's card also waits a minute). **Switch** came back to JavaScript as
+  `confirm` and the car's estimate dropped by the saving; nothing changes without a press. Found: the car **cuts the second line** ("counting traffic" became "co..."), so
+  the wording must be short enough, and the alert's buttons sit lower than in the hazard alert. Not done: actually changing the route (in the real app the phone's existing
+  logic does that and sends the new line with `setRoute`).
+- **Speed limit sign and GPS speed box: the limit sign works (2026-12-15, spike 2f); two variants unseen.** Drawn by the car side (`SpeedOverlay`) in the map's safe area at the bottom right,
+  clear of the turn banner, the estimate card, the alerts and the map buttons (it stayed visible with the faster-route alert up), in the phone's look: a red-ringed number, the white
+  disc with a black diagonal for the national limit, and a "43 mph GPS" box beside it, a number only with no warning colour (the phone's rule); nothing is drawn for a limit the
+  phone does not know. The phone's JavaScript sends it with `setSpeed`; sizes scale with the car's dpi. **Seen:** the ring with "40" and the box at 43 mph, on the simulator at
+  800 x 400. **Not seen:** the national-limit disc and the no-sign case (the link to the phone failed before the run that would show them; code is in place).
+- **Cold start from the car: passes, with a large margin (2026-12-15, spike 3, one run).** A release build (the bundled JavaScript, the real way an install runs; debug-signed, not
+  shrunk) with the app fully closed. The simulator connected and Android Auto opened the app on its own (it resumes the last navigation app), starting its process **for the car
+  service, with no phone screen** (no activity started). The car service starts the app's React Native host itself (`ReactHost.start()`; needs a `compileOnly` dependency on
+  `react-android`, and the app entry must load the car code first and on its own, because with nothing rendered the screens' code never runs). Timeline, from the process
+  starting: **+175 ms** car session created and the host started, **+296 ms** map style read from phone storage, **+336 ms** React context ready, **+455 ms** JavaScript running (style
+  set, car map loaded at +460), **+1,458 ms** first trip from JavaScript, **+1,482 ms** the car showing it. About **1.5 seconds** against Google's ten (`DR-2`, `DR-3`). The right
+  map showed straight away because the style is now kept in phone storage (set once by JavaScript, read by the car side). **Caveats:** one run, one mid-range phone (Oppo CPH2025,
+  Android 13); the app had been run before, so the code was in the file cache (the first launch after a phone restart or an app update will be slower: not measured); the spike's
+  JavaScript is small, while the real app also has to read its stored trip and routes, so the headless path should load only what the car needs, not the screens; the trip itself
+  was fake. Not tested: the app process dying **during** a trip with the car connected.
+- **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
+  **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
+  closure, camera, parking and fuel markers, the national-limit and no-sign variants of the speed sign; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
 - **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
   `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
@@ -195,6 +233,44 @@ in-process copy of the trip) and `CarBridgeModule` (JavaScript calls `setTrip`, 
 redirected or closed it quits the moment it connects. The phone's **head unit server takes one connection**: stop and start it before every run, and run `adb forward tcp:5277
 tcp:5277` right after. On the Oppo phone the USB link reset every few seconds (a "what to do with the device" pop-up) and the connection died, so use `adb tcpip 5555` and `adb connect <phone ip>:5555`, then unplug.
 The dev client needs Metro (`CI=1 npx expo start --dev-client`) and `adb reverse tcp:8081 tcp:8081`; build the APK for the phone's chip (`reactNativeArchitectures=arm64-v8a`).
+
+## Go or no-go: Android Auto (written 2026-12-15, after both spikes; the owner decides)
+
+**My read: go on Android Auto, staged (the owner said go on 2026-12-15; the cold-start check below has passed). CarPlay stays after it.** Nothing the spikes found is a stop. What is proven is
+the hard, uncertain part; what is left is mostly ordinary build work plus Google's review, which is the one outside party that can say no.
+
+**Proven on a real phone and the simulator (2026-11-08 to 2026-12-15, all on a throwaway branch):**
+
+- Expo can carry a car service (a native module and its own manifest; no config plugin). The phone's JavaScript can feed the car the route, trip, hazards, speed and alerts.
+- The map (MapLibre, our MapTiler style) draws on the car screen at about 30 frames a second, with the lorry arrow, hazards on the route and the phone's look.
+- Navigation keeps going with the phone locked: about 100 fixes in a row with no gap over 3 seconds, through the app's background location and the car (fake GPS, a few minutes).
+- The turn banner, estimate, "hazard ahead" alert, "faster route" offer (**Switch** and **Keep current route**) and the speed limit sign all work, with answers coming back to the phone's code.
+
+**Not proven, and what each could cost (biggest first):**
+
+1. **Cold start from the car: checked 2026-12-15 (spike 3) and passed.** The car service started the app's JavaScript with no screen and showed a trip about 1.5 seconds after the process
+   started (Google allows ten). What is left of it: a slower first launch after a restart or update, the real app's stored state and routes loading in that headless path, and the app
+   being killed mid-trip with the car connected.
+2. **Google's review.** Open questions: whether a hazard or camera warning may use the navigation audio channel (`DD-1`), the allowlist of Google's hosts in place of the spike's allow-all, the turn
+   notifications (`NF-3`), the instrument cluster (`NF-4`) and requests from Assistant (`NF-6`). A rejection means changes and a resubmission, not the end, but it sets the date.
+3. **Real driving.** Fake GPS for minutes is not a real cab: hours, a phone in a pocket, battery savers (Oppo and others), heat, a real head unit and larger screens. Needs the pilot driver or a
+   real drive in the lorry; the spike has none of this.
+4. **Privacy.** Background location changes "shared only while the app is open". The notice, the consent wording, Google's background-location declaration and the data-safety form go out **with**
+   the release (Order, step 5). Not a technical risk, but a release blocker.
+5. **Effort to keep one source of truth.** The car must show what the phone decides (route, next turn, alerts), not its own copy; the spike did this by hand with made-up data. Real hazards, closures, cameras,
+   parking, fuel and the real route are the bulk of the building.
+
+**Rough size, a guess and not measured:** foundations (the module in the real app, the cold start, the real route and location feed, test-drive mode `NF-7`, the host allowlist, the style stored natively,
+the privacy changes) one to two weeks; the features on the car screen (real hazards and alerts, offers, speed, closures and cameras, parking and fuel, `NF-3`, `NF-4`, `NF-6`) two to three; Google's review
+and test tracks a week or two more, mostly waiting. No server change is expected and no new running cost was found: it runs on the phone and uses the same routing and map allowance.
+Android Auto needs nothing from Google first (the only fee found is the Play account already held). Each release then carries a native build on both stores.
+
+**What would turn this into a no:** the real app's headless start proves much slower than the spike's (the cold-start check passed on the spike); Google refuses hazard warnings on the navigation channel and the rest is not worth shipping; or the owner
+judges the time better spent on getting a first paying firm (running costs were the owner's concern in December 2026). This is a feature drivers asked for; it is not itself revenue, and it does not help
+iPhone drivers, which is why CarPlay is a separate, later decision (needs the Mac).
+
+**Next step (the owner said go on 2026-12-15, and the cold-start check has passed):** build the foundations in the real app (not the spike branch): a small headless entry that loads only what the car needs, the module and manifest, the stored map style, the real route and location feed, test-drive mode, the host allowlist. Then the privacy and store changes, then the features.
+**What to say outside:** still "planned, not available yet". Do not say it works with a particular car, or that it is available, until it is released.
 
 ## Order
 
@@ -249,3 +325,4 @@ The form is behind Apple sign-in and was not read, so this is what it is likely 
 3. **A Mac** for CarPlay: borrow, buy or rent. Needed before the CarPlay build is testable. Add to the waiting list for EAS Simulator meanwhile?
 4. **The first version of the car screen:** the "goes onto both" list above, with voice hazard reporting, SOS, profile choice and job acceptance decided separately. Agreed?
 5. **Background location:** agree that the spike tests it, and that the privacy notice, consent screen and store forms are updated with the release, not after.
+6. **Go or no-go on Android Auto** (2026-12-15): **the owner said go on 2026-12-15** (staged; the cold-start check passed, see "Go or no-go" above). Open: whether it comes before or after the sales work.
