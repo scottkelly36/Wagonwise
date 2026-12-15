@@ -100,14 +100,37 @@ const WEEK: SendEmailInput = {
 };
 
 describe('sendSalesEmail', () => {
+  it('adds the headline, strip and number from the look, and leaves out the headline without one', async () => {
+    const { deps, mailer } = setup();
+    const firm = await addFirm(deps, 'Hubbuck');
+    const look = { problem: 'dates' as const, storesLive: true, phone: '07700 900123' };
+    await sendSalesEmail(deps, ADMIN, firm.id, { ...COLD, look });
+    expect(mailer.sent[0]?.html).toContain('MOT and inspection dates in a diary?');
+    expect(mailer.sent[0]?.html).toContain('live on both stores');
+    expect(mailer.sent[0]?.text).toContain('07700 900123');
+  });
+
+  it('refuses a bracket in the phone number, which no one sees in the words', () => {
+    expect(
+      checkWords({ ...WEEK, look: { problem: 'checks', storesLive: true, phone: '[number]' } }),
+    ).toEqual({ tag: 'InvalidEmail', field: 'placeholder' });
+  });
+
   it('sends the email to the firm mailbox, copies the sender, logs it and sets a follow-up', async () => {
     const { deps, mailer, sales } = setup();
     const firm = await addFirm(deps, 'Hubbuck');
     const sent = await sendSalesEmail(deps, ADMIN, firm.id, COLD);
     expect(sent.ok).toBe(true);
-    expect(mailer.sent).toEqual([
-      { to: 'info@hubbuck.example', subject: COLD.subject, text: COLD.body.trim() },
-    ]);
+    expect(mailer.sent).toHaveLength(1);
+    const [message] = mailer.sent;
+    expect(message).toMatchObject({ to: 'info@hubbuck.example', subject: COLD.subject });
+    // Both versions go: the plain text keeps the words and gains the signature and company footer, and the HTML is the branded look.
+    expect(message?.text).toContain('Do your drivers still use paper?');
+    expect(message?.text).toContain('get in touch again');
+    expect(message?.text).toContain('Scott Kelly');
+    expect(message?.text).toContain('company number 17530209');
+    expect(message?.html).toContain('<html');
+    expect(message?.html).toContain('company number 17530209');
     if (!sent.ok) return;
     expect(sent.value.prospect.stage).toBe('contacted');
     expect(sent.value.prospect.nextStepOn).toBe('2026-12-16');

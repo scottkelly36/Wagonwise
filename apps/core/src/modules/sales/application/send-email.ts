@@ -1,3 +1,4 @@
+import { renderSalesEmail, type SalesEmailLook } from '@wagonwise/contracts/sales-email-layout';
 import { err, ok, type Result, type TaggedError } from '../../../shared/result.js';
 import {
   isOptedOut,
@@ -54,6 +55,8 @@ export interface SendEmailInput {
   readonly subject: string;
   readonly body: string;
   readonly pitch?: string | undefined;
+  /** The headline, strip and signature number: see `sales-email-layout.ts` in the contracts package. */
+  readonly look?: SalesEmailLook | undefined;
 }
 
 export interface SentEmail {
@@ -127,7 +130,12 @@ export function checkMayEmail(
 export function checkWords(input: SendEmailInput): InvalidEmail | undefined {
   if (input.subject.trim() === '') return { tag: 'InvalidEmail', field: 'subject' };
   if (input.body.trim() === '') return { tag: 'InvalidEmail', field: 'body' };
-  if (PLACEHOLDER.test(input.subject) || PLACEHOLDER.test(input.body)) {
+  // The number goes into the signature, which no one reads in the box, so it is held to the same rule as the words.
+  if (
+    PLACEHOLDER.test(input.subject) ||
+    PLACEHOLDER.test(input.body) ||
+    PLACEHOLDER.test(input.look?.phone ?? '')
+  ) {
     return { tag: 'InvalidEmail', field: 'placeholder' };
   }
   if ((input.kind === 'cold' || input.kind === 'listening') && !OPT_OUT.test(input.body)) {
@@ -182,11 +190,14 @@ export async function sendSalesEmail(
     ).length;
     if (sentToday >= deps.dailyCap) return err({ tag: 'DailyCapReached' });
 
+    // The words are sent as typed; the look (headline, signature, company footer) is added here, the same way the portal previews it.
+    const rendered = renderSalesEmail({ kind: input.kind, body: input.body, look: input.look });
     try {
       await deps.mailer.send({
         to: firm.email as string, // checked in checkMayEmail
         subject: input.subject.trim(),
-        text: input.body.trim(),
+        text: rendered.text,
+        html: rendered.html,
       });
     } catch {
       return err({ tag: 'SendFailed' });

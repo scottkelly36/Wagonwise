@@ -40,6 +40,7 @@ export class ZohoSalesMailer implements SalesMailer {
       bcc: this.config.user,
       subject: message.subject,
       text: message.text,
+      ...(message.html === undefined ? {} : { html: message.html }),
     });
   }
 }

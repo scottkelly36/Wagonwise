@@ -5,8 +5,10 @@ import {
   draftEmail,
   emailBlockedReason,
   firstNameOf,
+  lookFor,
   mailtoLink,
   problemFor,
+  renderDraft,
   type DraftSettings,
 } from './sales-email';
 
@@ -77,7 +79,7 @@ describe('draftEmail', () => {
   it('greets by "there" and keeps the subject plain when there is no contact person', () => {
     const d = draftEmail(firm(), settings());
     expect(d.body.startsWith('Hi there,')).toBe(true);
-    expect(d.subject).toBe('A quick question about walk-round checks');
+    expect(d.subject).toBe('Walk-round checks without the paper');
   });
 
   it('describes the app as in testing until both stores are live', () => {
@@ -87,17 +89,35 @@ describe('draftEmail', () => {
     );
   });
 
+  it('leaves the signature and company footer to the layout, so the words hold neither', () => {
+    for (const kind of ['cold', 'listening', 'week', 'month', 'demo'] as const) {
+      const body = draftEmail(firm(), settings({ kind })).body;
+      expect(body).not.toContain('Registered in England');
+      expect(body).not.toContain('Kind regards');
+    }
+  });
+
   it('puts the owner phone number in the signature only when given', () => {
-    expect(draftEmail(firm(), settings()).body).toContain('WagonWise Ltd · 07700 900123');
-    const without = draftEmail(firm(), settings({ phone: ' ' })).body;
-    expect(without).toContain('WagonWise Ltd\nRegistered in England and Wales');
-    expect(without).not.toContain(' · ');
+    const d = draftEmail(firm(), settings());
+    expect(renderDraft(d, settings()).text).toContain(
+      'Scott Kelly\nCEO, WagonWise\n07700 900123 |',
+    );
+    expect(renderDraft(d, settings({ phone: ' ' })).text).toContain(
+      'CEO, WagonWise\nsupport@wagon-wise.co.uk',
+    );
+    expect(lookFor(settings({ phone: ' ' }))).toEqual({ problem: 'checks', storesLive: false });
+    expect(lookFor(settings({ phone: ' 07700 900123 ' })).phone).toBe('07700 900123');
   });
 
   it('leads with the chosen problem', () => {
     const d = draftEmail(firm(), settings({ problem: 'dates' }));
-    expect(d.subject).toContain('MOT and inspection dates');
-    expect(d.body).toContain('How do you keep track of MOT');
+    expect(d.subject).toBe('Never miss an MOT date again');
+    expect(d.body.indexOf('**MOT and inspection dates**')).toBeLessThan(
+      d.body.indexOf('**Walk-round checks on the phone**'),
+    );
+    expect(renderDraft(d, settings({ problem: 'dates' })).html).toContain(
+      'MOT and inspection dates in a diary?',
+    );
   });
 
   it('writes every kind, and leaves square brackets only for what the owner must fill in', () => {
@@ -108,13 +128,16 @@ describe('draftEmail', () => {
     }
     expect(draftEmail(firm(), settings({ kind: 'demo' })).body).toContain('[date]');
     expect(draftEmail(firm(), settings({ kind: 'cold' })).body).not.toContain('[');
+    const text = (kind: 'cold' | 'listening') => draftEmail(firm(), settings({ kind })).body;
+    // The listening email says it is not selling, so it carries no price or free-months claim.
+    expect(text('listening')).not.toContain('£');
   });
 
   it('states the terms as the playbook does: £10 a vehicle with notice of a change, not a fixed term', () => {
     const d = draftEmail(firm(), settings({ kind: 'demo' })).body;
     expect(d).toContain('three free months');
     expect(d).toContain(
-      "£10 per vehicle per month, with at least 30 days' notice of any price change",
+      "**£10 per vehicle per month**, with at least 30 days' notice of any price change",
     );
     expect(d).not.toContain('£15');
     expect(d).not.toContain('first year');

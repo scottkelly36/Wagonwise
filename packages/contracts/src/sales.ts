@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SALES_EMAIL_PROBLEMS } from './sales-email-layout.js';
 
 /** Where a firm is. The first seven are a pipeline (a firm only moves forward through them); the last two end it. */
 export const SALES_STAGES = [
@@ -199,6 +200,14 @@ export const sendEmailRequestSchema = z.object({
   subject: text(200).min(1),
   body: text(5000).min(1),
   pitch: pitchSchema.optional(),
+  /** What gives the email its headline, proof strip and signature (`sales-email-layout.ts`). Without it the email is the words only. */
+  look: z
+    .object({
+      problem: z.enum(SALES_EMAIL_PROBLEMS),
+      storesLive: z.boolean(),
+      phone: text(40).optional(),
+    })
+    .optional(),
 });
 export type SendEmailRequest = z.infer<typeof sendEmailRequestSchema>;
 

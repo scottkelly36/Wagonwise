@@ -1,4 +1,9 @@
-import type { Pitch, ProspectDto } from '@wagonwise/contracts/sales';
+import type { Pitch, ProspectDto, SendEmailRequest } from '@wagonwise/contracts/sales';
+import {
+  renderSalesEmail,
+  SALES_EMAIL_PROBLEMS,
+  type RenderedSalesEmail,
+} from '@wagonwise/contracts/sales-email-layout';
 
 /**
  * Drafts of the emails WagonWise sends to hauliers, filled in from what the sales notebook already holds about a firm. It only
@@ -17,7 +22,7 @@ export const DRAFT_LABELS: Record<DraftKind, string> = {
   demo: 'After a demo',
 };
 
-export const PROBLEMS = ['checks', 'dates', 'chasing', 'profit'] as const;
+export const PROBLEMS = SALES_EMAIL_PROBLEMS;
 export type Problem = (typeof PROBLEMS)[number];
 
 export const PROBLEM_LABELS: Record<Problem, string> = {
@@ -46,35 +51,45 @@ const PAGE = 'https://wagon-wise.co.uk/for-hauliers/';
 
 const PROBLEM_TEXT: Record<
   Problem,
-  { topic: string; short: string; question: string; benefit: string }
+  { topic: string; short: string; subject: string; bullet: string }
 > = {
   checks: {
     topic: 'walk-round checks',
     short: 'walk-round checks',
-    question: 'Do your drivers still do their walk-round checks on paper?',
-    benefit: 'the check is done on the driver’s phone and any defect goes straight to the office.',
+    subject: 'walk-round checks without the paper',
+    bullet: '**Walk-round checks on the phone**, with any defect sent straight to the office',
   },
   dates: {
     topic: 'MOT and inspection dates',
     short: 'MOT and inspection dates',
-    question: 'How do you keep track of MOT, inspection and service dates at the moment?',
-    benefit:
-      'the dates for every vehicle sit in one place, with a reminder by email when one is due.',
+    subject: 'never miss an MOT date again',
+    bullet:
+      '**MOT and inspection dates** for every vehicle in one place, with an email when one is due',
   },
   chasing: {
     topic: 'job updates',
     short: 'where each job has got to',
-    question: 'How do you find out where a job has got to, and whether a delivery has been done?',
-    benefit: 'you see each job live and get the proof-of-delivery photo on the same screen.',
+    subject: 'see where every job is, without the phone calls',
+    bullet: '**Live jobs and proof of delivery**, with the photo on the same screen',
   },
   profit: {
     topic: 'what each job makes',
     short: 'what each job makes',
-    question: 'Do you know what a typical job makes once fuel and wages are taken off?',
-    benefit:
-      'price, wages, fuel and running costs sit on every job, so you can see which work is worth having.',
+    subject: 'what does each of your jobs really make?',
+    bullet: '**What each job makes**, once fuel and wages are taken off',
   },
 };
+
+/** What a firm gets, the problem it feels first at the top. Each line is a thing the product does today. */
+const ROUTES_BULLET =
+  '**Routes planned for the lorry**: its height, width and weight, with hazards reported by other drivers';
+const bulletsFor = (problem: Problem): string =>
+  [
+    ...[problem, ...PROBLEMS.filter((p) => p !== problem)].map((p) => PROBLEM_TEXT[p].bullet),
+    ROUTES_BULLET,
+  ]
+    .map((line) => `- ${line}`)
+    .join('\n');
 
 /** The problem to lead with when the firm's last logged pitch was `pitch`; walk-round checks when there is none. */
 export function problemFor(pitch: Pitch | undefined): Problem {
@@ -117,6 +132,7 @@ export interface DraftSettings {
   readonly phone: string;
 }
 
+/** The words an owner reads and edits. The headline, signature and company footer are added when it is shown or sent (`lookFor`). */
 export interface Draft {
   readonly subject: string;
   readonly body: string;
@@ -127,18 +143,16 @@ const availability = (live: boolean): string =>
     ? 'The driver app is free on Google Play and the App Store.'
     : 'The driver app is in testing on Android now, and the Google Play and App Store versions are coming.';
 
-const signature = (phone: string): string =>
-  `Scott\nWagonWise Ltd${phone.trim() === '' ? '' : ` · ${phone.trim()}`}\nRegistered in England and Wales, company number 17530209. Registered office: 5 Portland Terrace, Hexham NE46 3DT.`;
-
 const optOut = (found: Found): string =>
   `I found your details ${found}. If you would rather I did not get in touch again, just reply “no thanks” and I will not.`;
+
+const WHO = 'I\u2019m Scott, CEO of WagonWise, a small software company in Hexham.';
 
 /** The email for a firm and a kind, filled in. Square brackets mark what only the owner knows (a day, what a demo covered). */
 export function draftEmail(firm: ProspectDto, settings: DraftSettings): Draft {
   const first = firstNameOf(firm.contactPerson);
   const hi = `Hi ${first ?? 'there'},`;
   const p = PROBLEM_TEXT[settings.problem];
-  const sign = signature(settings.phone);
 
   switch (settings.kind) {
     case 'listening':
@@ -146,40 +160,44 @@ export function draftEmail(firm: ProspectDto, settings: DraftSettings): Draft {
         subject: `${first === undefined ? '' : `${first}, `}15 minutes of your time?`,
         body: [
           hi,
-          'I am Scott. I run WagonWise, a small software company in Hexham, and I am building a fleet dashboard and a free driver app for UK haulage firms.',
-          `I am trying to learn how firms like ${firm.name} handle ${p.short} and a few related things. I am not selling anything. A 15-minute phone call, whenever suits you, would help me a lot, and I will share what I learn from other firms.`,
+          `${WHO} I\u2019m building a fleet dashboard and a free driver app for UK haulage firms.`,
+          `I\u2019m trying to learn how firms like ${firm.name} handle ${p.short} and a few related things. I\u2019m not selling anything: a 15-minute phone call, whenever suits you, would help me a lot, and I will share what I learn from other firms.`,
           'If now is not a good time, no problem at all.',
           optOut(settings.found),
-          sign,
         ].join('\n\n'),
       };
     case 'cold':
       return {
-        subject: `${first === undefined ? 'A' : `${first}, a`} quick question about ${p.topic}`,
+        subject:
+          first === undefined
+            ? `${p.subject[0]?.toUpperCase() ?? ''}${p.subject.slice(1)}`
+            : `${first}, ${p.subject}`,
         body: [
           hi,
-          `I am Scott. I run WagonWise in Hexham: a fleet dashboard and a free driver app for UK haulage firms. ${availability(settings.storesLive)}`,
-          p.question,
-          `If that is a headache, I can show you in 15 minutes how WagonWise handles it: ${p.benefit} There is nothing to fit in the lorry, and I will use example data, so it costs you nothing but the time. Founding firms also get their first three months free.`,
-          `You can see what it does here: ${PAGE}`,
+          `${WHO} We\u2019ve built a fleet dashboard and a free driver app for UK haulage firms. ${availability(settings.storesLive)}`,
+          `**What ${firm.name} gets:**`,
+          bulletsFor(settings.problem),
+          'There is nothing to fit in the cab: your drivers use the phone they already carry.',
+          '**Founding firms get their first three months free**, and I set everything up around how you already work. Give me 15 minutes on a call, on example data, and you will know whether it is for you.',
+          PAGE,
+          'Or just reply with a day that suits you.',
           optOut(settings.found),
-          sign,
         ].join('\n\n'),
       };
     case 'week':
       return {
         subject: `Re: a quick question about ${p.topic}`,
         body: [
-          `${hi} a quick nudge in case my note about ${p.topic} got buried. If it is not a problem for you, no worries and I will leave you alone. If it is, the 15-minute demo offer stands.`,
-          'Scott',
+          `${hi} a quick nudge in case my note about ${p.topic} got buried. If it is not a problem for you, no worries and I will leave you alone. If it is, the 15-minute demo offer stands, and founding firms still get their first three months free.`,
         ].join('\n\n'),
       };
     case 'month':
       return {
         subject: `Re: a quick question about ${p.topic}`,
         body: [
-          `${hi} last note from me. ${availability(settings.storesLive)} If ${p.topic} is ever on your list, this is where to look: ${PAGE} I will not write again unless you reply.`,
-          'Scott',
+          `${hi} last note from me. ${availability(settings.storesLive)} If ${p.topic} is ever on your list, this is where to look:`,
+          PAGE,
+          'I will not write again unless you reply.',
         ].join('\n\n'),
       };
     case 'demo':
@@ -188,13 +206,27 @@ export function draftEmail(firm: ProspectDto, settings: DraftSettings): Draft {
         body: [
           hi,
           'Thanks for your time today. We covered [what you showed, one line each].',
-          "The terms for founding firms: three free months while we set it up around how you work, then £10 per vehicle per month, with at least 30 days' notice of any price change. The driver app is free. I will put this in writing before you start.",
+          "The terms for founding firms: **three free months** while we set it up around how you work, then **£10 per vehicle per month**, with at least 30 days' notice of any price change. The driver app is free. I will put this in writing before you start.",
           availability(settings.storesLive),
           'A good first step is two or three vehicles. Shall we set up a call on [date] to add them and your drivers?',
-          'Scott\nWagonWise Ltd',
         ].join('\n\n'),
       };
   }
+}
+
+/** What gives an email its headline, strip and signature number: sent with the words so the portal and core render the same email. */
+export function lookFor(settings: DraftSettings): NonNullable<SendEmailRequest['look']> {
+  const phone = settings.phone.trim();
+  return {
+    problem: settings.problem,
+    storesLive: settings.storesLive,
+    ...(phone === '' ? {} : { phone }),
+  };
+}
+
+/** The whole email as it will go: the branded HTML for the preview, and the plain text for Copy and the mail app. */
+export function renderDraft(draft: Draft, settings: DraftSettings): RenderedSalesEmail {
+  return renderSalesEmail({ kind: settings.kind, body: draft.body, look: lookFor(settings) });
 }
 
 /** A link that opens the owner's own mail app with the draft ready to read and send. Nothing is sent by following it. */
