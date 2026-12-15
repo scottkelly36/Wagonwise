@@ -204,9 +204,14 @@ in-process copy of the trip, route and hazards) and `CarBridgeModule` (JavaScrip
   `confirm` and the car's estimate dropped by the saving; nothing changes without a press. Found: the car **cuts the second line** ("counting traffic" became "co..."), so
   the wording must be short enough, and the alert's buttons sit lower than in the hazard alert. Not done: actually changing the route (in the real app the phone's existing
   logic does that and sends the new line with `setRoute`).
+- **Speed limit sign and GPS speed box: the limit sign works (2026-12-15, spike 2f); two variants unseen.** Drawn by the car side (`SpeedOverlay`) in the map's safe area at the bottom right,
+  clear of the turn banner, the estimate card, the alerts and the map buttons (it stayed visible with the faster-route alert up), in the phone's look: a red-ringed number, the white
+  disc with a black diagonal for the national limit, and a "43 mph GPS" box beside it, a number only with no warning colour (the phone's rule); nothing is drawn for a limit the
+  phone does not know. The phone's JavaScript sends it with `setSpeed`; sizes scale with the car's dpi. **Seen:** the ring with "40" and the box at 43 mph, on the simulator at
+  800 x 400. **Not seen:** the national-limit disc and the no-sign case (the link to the phone failed before the run that would show them; code is in place).
 - **Not tested:** real GPS and real driving, hours-long runs and battery savers, with the app in the background (Spike 1 says only event-driven code keeps running); the car's own
   **Test drive** button (not clicked); a real head unit or a larger screen (1280 x 720 and up; sizes need scaling by the surface's dpi); long runs, a low-end phone, heat;
-  closure, camera, parking and fuel markers, the speed sign; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
+  closure, camera, parking and fuel markers, the national-limit and no-sign variants of the speed sign; voice, the navigation audio channel, the instrument-cluster data (`NF-4`), turn notifications (`NF-3`), requests from
   Assistant (`NF-6`); Google Play review. Whether Android Auto's "Unknown sources" developer switch was on was not checked (a sideloaded app needs it).
 - **Must change before it ships:** `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` (the spike lets any host bind) becomes Google's certificate allowlist; the spike app id is
   `com.wagonwise.driverapp.spike`, so the real change goes into the shipped app; the trip must be fed from the app's own route and location events, not a test button.
