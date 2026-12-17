@@ -2,6 +2,7 @@ import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 
 import { duckOthers, restoreOthers } from './audio-focus';
+import type { PhoneVoice } from './voices';
 
 /**
  * The one place the app speaks from (turns, hazards, cameras, the voice questions), so that every line turns other audio
@@ -19,10 +20,14 @@ let lastId = 0;
 /** The microphone is open. Changing the audio session then would cut the recording off. */
 let listening = false;
 let watchingRecognition = false;
+/** The voice everything is spoken in. None until the phone's list has been read, and then the phone's usual one is used. */
+let speakingVoice: string | undefined;
 
 export interface SayOptions {
   /** Cuts off whatever is being said: for a line that is about to be out of date. */
   readonly interrupt?: boolean | undefined;
+  /** Speaks in this voice (for a sample), or with `null` in the phone's usual one. Left out: the driver's voice. */
+  readonly voice?: string | null | undefined;
   readonly onDone?: (() => void) | undefined;
   readonly onError?: (() => void) | undefined;
 }
@@ -58,24 +63,44 @@ function watchForHang(id: number, text: string): ReturnType<typeof setTimeout> {
   );
 }
 
+/**
+ * Sets the voice for everything spoken from now on. Only ever one the phone has just listed: an iPhone given a voice it does
+ * not have says nothing at all.
+ */
+export function setSpeakingVoice(voice: string | undefined): void {
+  speakingVoice = voice;
+}
+
+/** Every voice on the phone, in every language. */
+export function listVoices(): Promise<PhoneVoice[]> {
+  return Speech.getAvailableVoicesAsync();
+}
+
 /** Speaks a line in British English with other audio turned down. */
 export function say(text: string, options: SayOptions = {}): void {
   const { interrupt, onDone, onError } = options;
+  const chosen = options.voice === undefined ? speakingVoice : (options.voice ?? undefined);
   const id = ++lastId;
   if (speaking.size === 0) duckOthers();
   speaking.set(id, watchForHang(id, text));
 
-  const speak = (): void => {
+  const speak = (voice: string | undefined): void => {
     // Stopped while the line before was still being cut off.
     if (!speaking.has(id)) return;
     Speech.speak(text, {
       language: 'en-GB',
+      ...(voice === undefined ? {} : { voice }),
       onDone: () => {
         finish(id);
         onDone?.();
       },
       onStopped: () => finish(id),
       onError: () => {
+        // A voice that needs signal, or has been removed: the line matters more than the voice.
+        if (voice !== undefined && speaking.has(id)) {
+          speak(undefined);
+          return;
+        }
         finish(id);
         onError?.();
       },
@@ -83,11 +108,11 @@ export function say(text: string, options: SayOptions = {}): void {
   };
 
   if (!interrupt) {
-    speak();
+    speak(chosen);
     return;
   }
   for (const other of [...speaking.keys()]) if (other !== id) forget(other);
-  void Speech.stop().then(speak);
+  void Speech.stop().then(() => speak(chosen));
 }
 
 /** Stops talking and hands the sound back. */
@@ -123,4 +148,5 @@ export function resetVoiceOutput(): void {
   for (const id of [...speaking.keys()]) forget(id);
   listening = false;
   watchingRecognition = false;
+  speakingVoice = undefined;
 }

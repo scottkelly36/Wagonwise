@@ -875,6 +875,13 @@ Drivers recommending WagonWise to the firm they drive for, for a £25 Amazon gif
 
 **Voice and other audio (2026-12-17).** **Everything spoken goes through `lib/voice-output.ts`** (lint forbids importing `expo-speech` elsewhere), which asks the phone to duck other audio while it talks and gives it back after. Android: the local module `modules/audio-focus` (transient, may-duck focus, navigation guidance usage); `expo-speech` asks for no focus at all. iOS: the audio session is set to `playback` with `duckOthers` through `expo-speech-recognition`, and deactivated afterwards. The cause of music stopping on iPhone: the speech recogniser activates a non-mixing session and never deactivates it, so `watchListening()` releases it when listening ends (call it before every recognition start). Music still pauses while the mic is listening. **Why music stops on Android:** the phone's recogniser takes exclusive (transient) audio focus for as long as it listens, and gives it back after; the app cannot ask it to duck instead. Seen with Google's recogniser on the emulator (`dumpsys audio`, about 7 s); other phones' recognisers may differ, and whether a music player resumes is up to the player. This includes the automatic "was it still there?" question. Because of `playback`, iPhone guidance is heard with the silent switch on.
 
+**Voices (2026-12-17).** More, then Voice (`app/voice.tsx`) lists the phone's British voices, each with Play sample. Automatic (the default) takes the best one that
+needs no signal. The choice is kept on the phone (`state/voice-store.ts`), `lib/voices.ts` ranks the list and `lib/voice-output.ts` speaks everything in it. A saved voice the
+phone no longer lists falls back to the phone's usual one; this matters because an iPhone given an unknown voice says nothing, so the list is re-read each time the app
+returns. Android voices have no names (shown as "British voice N") and no "needs signal" flag, so that is read from Google's `-network` ending; other engines may not
+follow it. An iPhone says "Default" for Premium voices, so the grade is read from the identifier, and its joke and Eloquence voices are left out. Before this, Android
+was asked for `en-GB` in a form it does not recognise and spoke in the phone's own language (seen on the emulator, set to US English).
+
 `apps/driver-app` (M5, in progress — M5.1 skeleton, M5.2 sign-in, M5.3 vehicle profiles, M5.4 plan
 route, M5.5 route overview, M5.6 active trip, M5.7 report hazard + hazard detail, M5.8 offline
 hazard queue, M5.9 feedback) — Expo + Expo Router, targeting both iOS and Android. No native

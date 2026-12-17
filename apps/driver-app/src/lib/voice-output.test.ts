@@ -1,9 +1,18 @@
-import { isSpeaking, resetVoiceOutput, say, stopSpeaking, watchListening } from './voice-output';
+import {
+  isSpeaking,
+  resetVoiceOutput,
+  say,
+  setSpeakingVoice,
+  stopSpeaking,
+  watchListening,
+} from './voice-output';
 
 interface SpeakOptions {
   onDone?: () => void;
   onStopped?: () => void;
   onError?: () => void;
+  language?: string;
+  voice?: string;
 }
 
 const mockSpoken: { text: string; options: SpeakOptions }[] = [];
@@ -29,7 +38,7 @@ jest.mock('./audio-focus', () => ({
   restoreOthers: () => mockRestore(),
 }));
 
-const finish = (index: number, how: keyof SpeakOptions = 'onDone') =>
+const finish = (index: number, how: 'onDone' | 'onStopped' | 'onError' = 'onDone') =>
   mockSpoken[index]?.options[how]?.();
 
 beforeEach(() => {
@@ -141,4 +150,41 @@ it('leaves a spoken answer alone when the recogniser closes after it has started
 it('says whether the phone is speaking', async () => {
   mockBusy.value = true;
   await expect(isSpeaking()).resolves.toBe(true);
+});
+
+it('speaks in the chosen voice, and in the phone’s usual one until there is a choice', () => {
+  say('Turn left.');
+  expect(mockSpoken[0]?.options).not.toHaveProperty('voice');
+  expect(mockSpoken[0]?.options.language).toBe('en-GB');
+
+  setSpeakingVoice('daniel');
+  say('Turn right.');
+  expect(mockSpoken[1]?.options.voice).toBe('daniel');
+  expect(mockSpoken[1]?.options.language).toBe('en-GB');
+});
+
+it('lets a sample name its own voice, or none', () => {
+  setSpeakingVoice('daniel');
+  say('A sample.', { voice: 'kate' });
+  say('A sample.', { voice: null });
+
+  expect(mockSpoken[0]?.options.voice).toBe('kate');
+  expect(mockSpoken[1]?.options).not.toHaveProperty('voice');
+});
+
+it('says a line again in the usual voice when the chosen one fails', () => {
+  setSpeakingVoice('needs-signal');
+  const onError = jest.fn();
+  say('Turn left.', { onError });
+
+  finish(0, 'onError');
+  expect(mockSpoken[1]?.text).toBe('Turn left.');
+  expect(mockSpoken[1]?.options).not.toHaveProperty('voice');
+  expect(onError).not.toHaveBeenCalled();
+  expect(mockRestore).not.toHaveBeenCalled();
+
+  finish(1, 'onError');
+  expect(mockSpoken).toHaveLength(2);
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(mockRestore).toHaveBeenCalledTimes(1);
 });

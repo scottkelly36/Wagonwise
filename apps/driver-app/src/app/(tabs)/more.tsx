@@ -303,6 +303,21 @@ export default function MoreScreen() {
 
         <Text style={styles.sectionLabel}>Driving</Text>
         <View style={styles.group}>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => router.push('/voice')}
+            accessibilityRole="button"
+            testID="voice-button"
+          >
+            <View style={styles.rowIcon}>
+              <Icon name="account-voice" size={26} color={colors.accent} />
+            </View>
+            <Text style={styles.rowLabel}>Voice</Text>
+            <Icon name="chevron-right" size={26} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.group}>
           <View style={styles.row}>
             <View style={styles.rowIcon}>
               <Icon name="directions-fork" size={26} color={colors.accent} />
