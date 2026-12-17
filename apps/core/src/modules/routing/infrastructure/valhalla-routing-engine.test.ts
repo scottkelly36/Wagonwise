@@ -27,10 +27,15 @@ describe('ValhallaRoutingEngine', () => {
   // the engine use its fallback, so tests about route choice don't each need to script it.
   let traceReply: { status: number; body: unknown };
   let traceRequests: Record<string, unknown>[];
+  // The second walk of the road, in OSRM format, for the lanes (see `valhalla-lanes.ts`).
+  let laneReply: { status: number; body: unknown };
+  let laneRequests: Record<string, unknown>[];
 
   beforeEach(async () => {
     traceReply = { status: 400, body: { error_code: 442, error: 'No path could be found' } };
     traceRequests = [];
+    laneReply = { status: 400, body: { code: 'NoMatch' } };
+    laneRequests = [];
     nextRequest = new Promise<ReceivedRequest>((resolveRequest) => {
       server = createServer((request: IncomingMessage, response) => {
         const chunks: Buffer[] = [];
@@ -40,6 +45,12 @@ describe('ValhallaRoutingEngine', () => {
             string,
             unknown
           >;
+          if (request.url === '/trace_route' && body.format === 'osrm') {
+            laneRequests.push(body);
+            response.writeHead(laneReply.status, { 'content-type': 'application/json' });
+            response.end(JSON.stringify(laneReply.body));
+            return;
+          }
           if (request.url === '/trace_route') {
             traceRequests.push(body);
             response.writeHead(traceReply.status, { 'content-type': 'application/json' });
@@ -285,6 +296,54 @@ describe('ValhallaRoutingEngine', () => {
       expect(
         (received.body.costing_options as { truck: Record<string, unknown> }).truck.top_speed,
       ).toBeUndefined();
+    });
+
+    it('walks the road again for the lanes and puts them on the step that is there', async () => {
+      laneReply = {
+        status: 200,
+        body: {
+          matchings: [
+            {
+              legs: [
+                {
+                  steps: [
+                    {
+                      intersections: [
+                        {
+                          location: [line[1]!.lon, line[1]!.lat],
+                          lanes: [
+                            { indications: ['left'], valid: true, valid_indication: 'left' },
+                            { indications: ['straight'], valid: false },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      };
+      const engine = new ValhallaRoutingEngine(baseUrl);
+      const resultPromise = engine.route({ origin, destination, dimensions, avoid: [] });
+      (await nextRequest).respond(
+        {
+          trip: {
+            summary: { time: 475.465, length: 8.038 },
+            legs: [{ shape, maneuvers: [{ type: 15, length: 1, begin_shape_index: 1, time: 1 }] }],
+          },
+        },
+        200,
+      );
+      const result = await resultPromise;
+
+      expect(laneRequests).toHaveLength(1);
+      expect(laneRequests[0]).toMatchObject({ format: 'osrm', costing: 'truck' });
+      expect(result.ok && result.value.maneuvers[0]?.lanes).toEqual([
+        { arrows: ['left'], use: 'left' },
+        { arrows: ['straight'] },
+      ]);
     });
 
     it('times the chosen road with the 55mph cap (88kph), walking its exact shape', async () => {

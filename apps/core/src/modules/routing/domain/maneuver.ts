@@ -2,6 +2,8 @@
  * One step of turn-by-turn guidance (P2-M10), in routing's own terms: the engine's turn codes are
  * mapped to these kinds at the edge, so nothing else depends on Valhalla's numbering.
  */
+import type { Lane } from './lanes.js';
+
 export const MANEUVER_KINDS = [
   'depart',
   'arrive',
@@ -41,4 +43,8 @@ export interface Maneuver {
   readonly beginShapeIndex: number;
   /** Which exit to take, for a roundabout. */
   readonly roundaboutExit?: number | undefined;
+  /** Which way that exit points from the way in, in degrees: 0 straight on, negative left, positive right. */
+  readonly roundaboutTurnDeg?: number | undefined;
+  /** The lanes at this step, left to right, where the map has them painted. */
+  readonly lanes?: readonly Lane[] | undefined;
 }

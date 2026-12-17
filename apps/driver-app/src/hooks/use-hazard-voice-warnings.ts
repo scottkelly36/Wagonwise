@@ -1,10 +1,10 @@
 import type { HazardTypeDto } from '@wagonwise/contracts/hazards';
-import * as Speech from 'expo-speech';
 import { useEffect, useRef } from 'react';
 
 import { hazardWarningSpeech } from '../lib/hazard-labels';
 import { hazardsAheadWithinRange, type HazardAheadInput } from '../lib/hazard-voice-warnings';
 import type { RoutePoint } from '../lib/route-progress';
+import { say } from '../lib/voice-output';
 
 // Enough warning to react at a rural-road speed without being so far out that it reads as
 // unrelated to anything visible yet (field-testing backlog, 2026-09-25: voice _output_
@@ -51,7 +51,7 @@ export function useHazardVoiceWarnings(
       announcedRef.current.add(id);
       const hazard = hazards.find((h) => h.id === id);
       if (!hazard) continue;
-      Speech.speak(hazardWarningSpeech(hazard.type), { language: 'en-GB' });
+      say(hazardWarningSpeech(hazard.type));
     }
   }, [routeLine, position, hazards, enabled]);
 }

@@ -30,6 +30,14 @@ import { HAZARD_MARKER_ICONS, hazardMarkerFigure } from '../lib/hazard-marker';
 import { viewFromBounds, type MapView } from '../lib/map-view';
 import { INITIAL_MAP_LOAD, mapLoadMessage, mapLoadReducer, SLOW_AFTER_MS } from '../lib/map-load';
 import { PLACE_CATEGORY_ICONS } from '../lib/place-icons';
+import {
+  CONGESTION_PAINT_WIDTH,
+  OTHER_ROUTE_CASING_PAINT,
+  otherRoutePaint,
+  ROUTE_CASING_PAINT,
+  ROUTE_CORE_PAINT,
+  ROUTE_LINE_LAYOUT,
+} from '../lib/route-line-style';
 import type { CameraMarker } from '../lib/camera-marker-type';
 import type { CongestionLine } from '../lib/route-slice';
 import { closureColour } from './closure-colour';
@@ -437,11 +445,17 @@ export function RouteMap({
           <GeoJSONSource id="route-line-source" data={routeData}>
             <Layer
               type="line"
+              id="route-casing-layer"
+              source="route-line-source"
+              layout={ROUTE_LINE_LAYOUT}
+              paint={ROUTE_CASING_PAINT}
+            />
+            <Layer
+              type="line"
               id="route-line-layer"
               source="route-line-source"
-              // Violet, not blue — blue read as a river against the base map's own water colour
-              // (design decision, 2026-09-24).
-              paint={{ 'line-color': '#A78BFA', 'line-width': 4 }}
+              layout={ROUTE_LINE_LAYOUT}
+              paint={ROUTE_CORE_PAINT}
             />
           </GeoJSONSource>
         )}
@@ -451,10 +465,11 @@ export function RouteMap({
               type="line"
               id="route-congestion-layer"
               source="route-congestion-source"
+              layout={ROUTE_LINE_LAYOUT}
               // Over the route line, in the colours of a traffic light: amber for a slowdown, red for heavy or a closed road.
               paint={{
                 'line-color': ['match', ['get', 'level'], 'heavy', '#DC2626', '#F59E0B'],
-                'line-width': 5,
+                'line-width': CONGESTION_PAINT_WIDTH,
               }}
             />
           </GeoJSONSource>
@@ -463,9 +478,17 @@ export function RouteMap({
           <GeoJSONSource id="alternate-route-line-source" data={alternateData}>
             <Layer
               type="line"
+              id="alternate-route-casing-layer"
+              source="alternate-route-line-source"
+              layout={ROUTE_LINE_LAYOUT}
+              paint={OTHER_ROUTE_CASING_PAINT}
+            />
+            <Layer
+              type="line"
               id="alternate-route-line-layer"
               source="alternate-route-line-source"
-              paint={{ 'line-color': '#34D399', 'line-width': 4 }}
+              layout={ROUTE_LINE_LAYOUT}
+              paint={otherRoutePaint('#34D399')}
             />
           </GeoJSONSource>
         )}
@@ -477,13 +500,15 @@ export function RouteMap({
                 type="line"
                 id={`route-option-casing-${option.id}`}
                 source={`route-option-source-${option.id}`}
-                paint={{ 'line-color': '#FFFFFF', 'line-width': 8 }}
+                layout={ROUTE_LINE_LAYOUT}
+                paint={OTHER_ROUTE_CASING_PAINT}
               />
               <Layer
                 type="line"
                 id={`route-option-layer-${option.id}`}
                 source={`route-option-source-${option.id}`}
-                paint={{ 'line-color': option.color, 'line-width': 5 }}
+                layout={ROUTE_LINE_LAYOUT}
+                paint={otherRoutePaint(option.color)}
               />
             </GeoJSONSource>
           ) : null,

@@ -244,6 +244,28 @@ export const maneuverKindSchema = z.enum([
 ]);
 export type ManeuverKindDto = z.infer<typeof maneuverKindSchema>;
 
+/** An arrow painted in a lane. */
+export const laneArrowSchema = z.enum([
+  'sharp_left',
+  'left',
+  'slight_left',
+  'straight',
+  'slight_right',
+  'right',
+  'sharp_right',
+  'u_turn',
+  'merge_left',
+  'merge_right',
+]);
+export type LaneArrowDto = z.infer<typeof laneArrowSchema>;
+
+/** One lane at a junction. `use` is present when it is a lane to be in: which of its arrows to follow. */
+export const laneSchema = z.object({
+  arrows: z.array(laneArrowSchema),
+  use: laneArrowSchema.optional(),
+});
+export type LaneDto = z.infer<typeof laneSchema>;
+
 /** One step of turn-by-turn guidance along a route's geometry. */
 export const maneuverSchema = z.object({
   kind: maneuverKindSchema,
@@ -257,6 +279,10 @@ export const maneuverSchema = z.object({
   /** Index of the point in the decoded route geometry where this step begins. */
   beginShapeIndex: z.number().int().nonnegative(),
   roundaboutExit: z.number().int().positive().optional(),
+  /** Which way that exit points from the way in, in degrees: 0 straight on, negative left. */
+  roundaboutTurnDeg: z.number().min(-180).max(180).optional(),
+  /** The lanes at this step, left to right, where the map data has them; most junctions have none. */
+  lanes: z.array(laneSchema).optional(),
 });
 export type ManeuverDto = z.infer<typeof maneuverSchema>;
 

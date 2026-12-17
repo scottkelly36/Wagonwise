@@ -2,6 +2,7 @@ import type { ManeuverDto } from '@wagonwise/contracts/routing';
 
 import plan from './testing/hexham-hebburn-plan.json';
 import { decodePolyline6 } from './polyline';
+import { routeVertexOffsets } from './route-progress';
 import { evaluateGuidance, OFF_ROUTE_M, turnOffsets, type Utterance } from './turn-guidance';
 
 const routeLine = decodePolyline6(plan.geometry);
@@ -89,6 +90,79 @@ describe('turn guidance on a real route', () => {
     expect(first.next).toBeDefined();
     if (first.utterance && !first.utterance.urgent) expect(first.utterance.text).toMatch(/^In /);
     if (first.utterance?.urgent) expect(first.next?.distanceM).toBeLessThanOrEqual(80);
+  });
+});
+
+/** The point this far along the route. */
+function along(metres: number): { lat: number; lon: number } {
+  const vertices = routeVertexOffsets(routeLine);
+  const next = vertices.findIndex((v) => v >= metres);
+  const i = Math.max(1, next);
+  const [lon1, lat1] = routeLine[i - 1];
+  const [lon2, lat2] = routeLine[i];
+  const span = vertices[i] - vertices[i - 1];
+  const t = span === 0 ? 0 : (metres - vertices[i - 1]) / span;
+  return { lat: lat1 + (lat2 - lat1) * t, lon: lon1 + (lon2 - lon1) * t };
+}
+
+function guidanceAt(metres: number) {
+  return evaluateGuidance({
+    routeLine,
+    maneuvers,
+    offsets,
+    position: along(metres),
+    lastTraveledMetres: metres,
+    announced: new Set(),
+    distanceUnit: 'miles',
+  });
+}
+
+describe('at a roundabout', () => {
+  // The roundabout with the longest way round on this route.
+  const rounds = maneuvers.flatMap((m, i) => {
+    const exit = maneuvers.findIndex((x, j) => j > i && x.kind === 'roundabout_exit');
+    return m.kind === 'roundabout' && exit !== -1
+      ? [{ i, inM: offsets[i], outM: offsets[exit] }]
+      : [];
+  });
+  const big = [...rounds].sort((a, b) => b.outM - b.inM - (a.outM - a.inM))[0];
+
+  it('says which exit to take before it, and at it', () => {
+    const { spoken } = drive();
+    for (const { i } of rounds) {
+      const said = spoken.filter((u) => u.key.startsWith(`${i}:`));
+      expect(said.length).toBeGreaterThan(0);
+      for (const u of said) expect(u.text).toMatch(/take the \d+(st|nd|rd|th) exit/i);
+    }
+  });
+
+  it('keeps the card on it, with its exit, until the lorry has left', () => {
+    // Far enough in that the way in counts as passed, and short of the exit.
+    expect(big.outM - big.inM).toBeGreaterThan(40);
+    const g = guidanceAt(big.inM + 30);
+
+    expect(g.next?.index).toBe(big.i);
+    expect(g.next?.onRoundabout).toBe(true);
+    expect(g.next?.maneuver.roundaboutExit).toBeGreaterThan(0);
+    expect(g.next?.distanceM).toBeCloseTo(big.outM - big.inM - 30, -1);
+  });
+
+  it('moves on once past the exit', () => {
+    const g = guidanceAt(big.outM + 40);
+    expect(g.next?.index).toBeGreaterThan(big.i);
+  });
+});
+
+describe('the turn after next', () => {
+  it('is given only when it follows closely', () => {
+    const shown = maneuvers.flatMap((m, i) => {
+      const next = guidanceAt(Math.max(0, offsets[i] - 10)).next;
+      return next ? [next] : [];
+    });
+    expect(shown.some((n) => n.then !== undefined)).toBe(true);
+    for (const n of shown) {
+      if (n.then) expect(n.then.kind).not.toMatch(/depart|straight|roundabout_exit/);
+    }
   });
 });
 

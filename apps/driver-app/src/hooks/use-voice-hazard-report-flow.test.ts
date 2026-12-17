@@ -12,6 +12,7 @@ jest.mock('expo-speech-recognition', () => ({
     abort: jest.fn(),
     getPermissionsAsync: jest.fn(),
     requestPermissionsAsync: jest.fn(),
+    addListener: jest.fn(),
   },
   useSpeechRecognitionEvent: (name: string, handler: Listener) => {
     // Re-registered on every render; the latest handler is the live one.

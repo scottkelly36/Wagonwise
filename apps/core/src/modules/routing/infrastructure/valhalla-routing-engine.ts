@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../../../shared/result.js';
 import { decodePolyline, type GeoPoint, type GeoPolygon } from '../domain/geo.js';
 import type { ElevationPoint } from '../domain/hill-profile.js';
+import { withGuidanceDetail } from '../domain/lanes.js';
 import type { Maneuver, ManeuverKind } from '../domain/maneuver.js';
 import type { Dimensions } from '../domain/vehicle-profile.js';
 import type {
@@ -9,6 +10,7 @@ import type {
   RouteResult,
   RoutingEngine,
 } from '../application/ports/routing-engine.js';
+import { fetchLaneJunctions } from './valhalla-lanes.js';
 
 interface ValhallaLocation {
   readonly lat: number;
@@ -237,9 +239,9 @@ function truckCosting(
  * library; the request/response shape is small enough that hand-rolling it (decision 6's "hand-
  * roll small, well-understood things") beats a dependency for a handful of fields.
  *
- * Two steps per route: `/route` chooses the road (no speed cap, so a faster A-road keeps its
- * advantage), then `/trace_route` walks that exact road with the 55mph cap to get a realistic
- * time. See `TOP_SPEED_KPH`.
+ * Three calls per route: `/route` chooses the road (no speed cap, so a faster A-road keeps its
+ * advantage), then `/trace_route` walks that exact road twice: with the 55mph cap to get a realistic
+ * time (see `TOP_SPEED_KPH`), and in OSRM format to read the lanes (see `valhalla-lanes.ts`).
  */
 export class ValhallaRoutingEngine implements RoutingEngine {
   constructor(private readonly baseUrl: string) {}
@@ -323,7 +325,16 @@ export class ValhallaRoutingEngine implements RoutingEngine {
 
   private async toRouteResult(trip: ValhallaTrip, dimensions: Dimensions): Promise<RouteResult> {
     const result = toRouteResult(trip);
-    return { ...result, durationMin: (await this.retime(trip, dimensions)) / 60 };
+    const line = decodePolyline(result.geometry);
+    const [seconds, junctions] = await Promise.all([
+      this.retime(trip, dimensions),
+      fetchLaneJunctions(this.baseUrl, line, truckCosting(dimensions)),
+    ]);
+    return {
+      ...result,
+      maneuvers: withGuidanceDetail(result.maneuvers, line, junctions),
+      durationMin: seconds / 60,
+    };
   }
 
   async route(req: RouteRequest): Promise<Result<RouteResult, NoRouteFound>> {
