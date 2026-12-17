@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GeoPoint } from './geo.js';
-import { withGuidanceDetail, type Lane, type LaneJunction } from './lanes.js';
-import type { Maneuver, ManeuverKind } from './maneuver.js';
+import { withGuidanceDetail, type LaneJunction } from './lanes.js';
+import type { Lane, Maneuver, ManeuverKind } from './maneuver.js';
 
 const M = 111_320;
 const ORIGIN: GeoPoint = { lat: 55, lon: -1.6 };

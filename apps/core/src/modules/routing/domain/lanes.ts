@@ -1,32 +1,10 @@
 import type { GeoPoint } from './geo.js';
-import type { Maneuver, ManeuverKind } from './maneuver.js';
+import type { Lane, LaneArrow, Maneuver, ManeuverKind } from './maneuver.js';
 
 /**
  * Lane guidance: which painted arrows each lane has at a junction, and which lanes to be in. Drawn only where the map data
  * has the arrows painted on the road (OpenStreetMap's `turn:lanes`), which is a minority of junctions.
  */
-export const LANE_ARROWS = [
-  'sharp_left',
-  'left',
-  'slight_left',
-  'straight',
-  'slight_right',
-  'right',
-  'sharp_right',
-  'u_turn',
-  'merge_left',
-  'merge_right',
-] as const;
-
-export type LaneArrow = (typeof LANE_ARROWS)[number];
-
-export interface Lane {
-  /** The arrows painted in this lane, left to right across the road. Empty for a lane with none. */
-  readonly arrows: readonly LaneArrow[];
-  /** Present when this is a lane to be in: which of its arrows the driver is following. */
-  readonly use?: LaneArrow | undefined;
-}
-
 /** A point on the route where the engine knows the lanes of the road coming into it. */
 export interface LaneJunction {
   readonly location: GeoPoint;

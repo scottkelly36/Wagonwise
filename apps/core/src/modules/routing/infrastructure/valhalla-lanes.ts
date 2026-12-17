@@ -1,5 +1,6 @@
 import type { GeoPoint } from '../domain/geo.js';
-import type { Lane, LaneArrow, LaneJunction } from '../domain/lanes.js';
+import type { LaneJunction } from '../domain/lanes.js';
+import type { Lane, LaneArrow } from '../domain/maneuver.js';
 
 /**
  * Lanes along a route. Valhalla only reports them in its OSRM-compatible output, not in the format the route is asked for in,
