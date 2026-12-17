@@ -879,8 +879,7 @@ Drivers recommending WagonWise to the firm they drive for, for a £25 Amazon gif
 needs no signal. The choice is kept on the phone (`state/voice-store.ts`), `lib/voices.ts` ranks the list and `lib/voice-output.ts` speaks everything in it. A saved voice the
 phone no longer lists falls back to the phone's usual one; this matters because an iPhone given an unknown voice says nothing, so the list is re-read each time the app
 returns. Android voices have no names (shown as "British voice N") and no "needs signal" flag, so that is read from Google's `-network` ending; other engines may not
-follow it. An iPhone says "Default" for Premium voices, so the grade is read from the identifier, and its joke and Eloquence voices are left out. Before this, Android
-was asked for `en-GB` in a form it does not recognise and spoke in the phone's own language (seen on the emulator, set to US English).
+follow it. An iPhone says "Default" for Premium voices, so the grade is read from the identifier, and its joke and Eloquence voices are left out. Before this, on the emulator (set to US English), the speech log showed the plain `en-GB` request read as English and given the US voice. A phone set to UK English was not tried, so drivers there may already have heard a British voice.
 
 `apps/driver-app` (M5, in progress — M5.1 skeleton, M5.2 sign-in, M5.3 vehicle profiles, M5.4 plan
 route, M5.5 route overview, M5.6 active trip, M5.7 report hazard + hazard detail, M5.8 offline
