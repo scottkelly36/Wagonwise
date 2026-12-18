@@ -56,7 +56,7 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 8. **FORS-style records** (`fors-scope.md`, idea only): documents with expiry dates and an infringement log first. Never claim a firm is compliant.
 9. **Driver sign-in without invite codes** (`driver-sign-in-plan.md`): server, driver BFF and password screens are built behind switches;
    Google and Apple sign-in need a store build and the owner's set-up. Nothing is switched on.
-10. **Native builds:** `app.config.ts` says **1.3.4**. The turn card, lanes, exit number, route line, iPhone audio fix and voice choice (2026-12-17, branch `driver-guidance`) are JavaScript and go over the air to 1.3.4. Android ducking is native (`modules/audio-focus`) and waits for a store build, **which must be made at 1.3.5**: raise `version` first. Not built: the other two Play warnings, Google and Apple sign-in, Android Auto.
+10. **Native builds:** `app.config.ts` says **1.3.4**. The 12-17 turn card, lanes and voice choice go over the air; Android ducking is native: **build it at 1.3.5**. Not built: the other two Play warnings, Google and Apple sign-in, Android Auto.
 11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); tachograph files, activity, limits and domestic rules are built (section above; `tachograph-download-scope.md`), the app side needs 1.3.1. Ideas: `ideas.md`, `phase-5-ideas.md`.
 
 **How the driver app ships:** JavaScript-only changes go out over the air to the installed version (`runtimeVersion` follows
