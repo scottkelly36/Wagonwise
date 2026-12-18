@@ -56,11 +56,11 @@ Use bullets, not tables: a formatted table pads every cell with spaces, which co
 8. **FORS-style records** (`fors-scope.md`, idea only): documents with expiry dates and an infringement log first. Never claim a firm is compliant.
 9. **Driver sign-in without invite codes** (`driver-sign-in-plan.md`): server, driver BFF and password screens are built behind switches;
    Google and Apple sign-in need a store build and the owner's set-up. Nothing is switched on.
-10. **Native builds:** `app.config.ts` says **1.3.5** (turn card, lanes, audio ducking, 2026-12-17; needs a store build, so none of it goes over the air to 1.3.4). Not built: the other two Play warnings, Google and Apple sign-in, Android Auto.
+10. **Native builds:** `app.config.ts` says **1.3.4**. The turn card, lanes, exit number, route line, iPhone audio fix and voice choice (2026-12-17, branch `driver-guidance`) are JavaScript and go over the air to 1.3.4. Android ducking is native (`modules/audio-focus`) and waits for a store build, **which must be made at 1.3.5**: raise `version` first. Not built: the other two Play warnings, Google and Apple sign-in, Android Auto.
 11. **Small code left:** road tax by registration is **parked** (DVLA is not taking new VES keys); tachograph files, activity, limits and domestic rules are built (section above; `tachograph-download-scope.md`), the app side needs 1.3.1. Ideas: `ideas.md`, `phase-5-ideas.md`.
 
 **How the driver app ships:** JavaScript-only changes go out over the air to the installed version (`runtimeVersion` follows
-`version`, **1.3.5** in `app.config.ts` (1.3.3 is landscape, 1.3.4 its lorry-card fix): `eas update` is published for that version only, so a phone on an older build ignores it). A native
+`version`, **1.3.4** in `app.config.ts` (1.3.3 is landscape, 1.3.4 its lorry-card fix): `eas update` is published for that version only, so a phone on an older build ignores it). A native
 change (new package, plugin or permission) needs `version` bumped and a Play build. Both run from `driver-app-release.yml`: the
 `release` label on a PR (the owner says when; adding it after the merge releases main as it is), or Run workflow with mode `update` or
 `build`. Merging alone publishes nothing. **Core, the servers and the portal go live before the app.**

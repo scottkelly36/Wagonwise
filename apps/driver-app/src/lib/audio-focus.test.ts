@@ -3,7 +3,9 @@ import { Platform } from 'react-native';
 import { duckOthers, restoreOthers } from './audio-focus';
 
 const mockNative = { duckOthers: jest.fn(() => true), restoreOthers: jest.fn() };
-const mockModule = { value: mockNative as typeof mockNative | null };
+const mockModule: { value: { duckOthers: () => boolean; restoreOthers: () => void } | null } = {
+  value: mockNative,
+};
 const mockSetCategory = jest.fn();
 const mockSetActive = jest.fn();
 
@@ -38,10 +40,20 @@ describe('on Android', () => {
     expect(mockNative.restoreOthers).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing in a build without the module', () => {
+  it('does nothing in a build without the module, which is every phone on 1.3.4', () => {
     mockModule.value = null;
-    duckOthers();
+    expect(() => duckOthers()).not.toThrow();
     expect(restoreOthers()).toBe(true);
+  });
+
+  it('does not let a failed lookup stop a spoken line', () => {
+    mockModule.value = {
+      duckOthers: () => {
+        throw new Error('module not linked');
+      },
+      restoreOthers: () => undefined,
+    };
+    expect(() => duckOthers()).not.toThrow();
   });
 });
 

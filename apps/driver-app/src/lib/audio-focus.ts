@@ -10,7 +10,7 @@ import { Platform } from 'react-native';
  * come from the speech recognition library, which builds already on phones have.
  *
  * **Android:** the speech library asks for no audio focus at all, so our own small module (`modules/audio-focus`) does. A
- * build without it (before 1.3.5) does nothing here, as before.
+ * build without it (any store build up to 1.3.4) does nothing here, as before, so this is safe in an over-the-air update.
  */
 
 export interface AudioFocusNative {
