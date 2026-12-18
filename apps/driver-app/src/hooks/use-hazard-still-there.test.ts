@@ -11,6 +11,11 @@ jest.mock('expo-speech', () => ({
   stop: jest.fn(),
 }));
 
+// Speaking goes through lib/voice-output, which also watches the recogniser.
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: { addListener: jest.fn() },
+}));
+
 const mockStart = jest.fn();
 const mockCancel = jest.fn();
 let mockCaptureState: { status: string; transcript?: string } = { status: 'idle' };

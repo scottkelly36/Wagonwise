@@ -12,6 +12,7 @@ import {
   INITIAL_VOICE_CAPTURE_STATE,
   type VoiceCaptureState,
 } from '../lib/voice-capture-reducer';
+import { watchListening } from '../lib/voice-output';
 import { obtainVoiceCapturePermission } from '../lib/voice-report-permission';
 
 // Design doc §7: "no final speech was detected" is a routine outcome (a driver who taps the mic
@@ -83,6 +84,7 @@ export function useVoiceReportCapture(): {
       // report by voice; M7.3's filing step falls back the same way the tap flow already does
       // (`report-hazard.tsx`'s `effectivePin ?? location.point`).
       pendingOriginRef.current = location.ok ? location.point : undefined;
+      watchListening();
       ExpoSpeechRecognitionModule.start({
         lang: 'en-GB',
         interimResults: false,

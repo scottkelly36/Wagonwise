@@ -5,7 +5,8 @@ import MoreScreen from '../app/(tabs)/more';
 import { useAuthStore } from '../state/auth-store';
 
 const mockReplace = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: mockReplace }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, replace: mockReplace }) }));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<object>('react-native-safe-area-context'),
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -138,4 +139,10 @@ describe('More screen', () => {
       expect(screen.getAllByTestId('news-note').at(-1)?.props.children).toMatch(/did not save/);
     });
   });
+});
+
+it('opens the voice screen', async () => {
+  await render(<MoreScreen />);
+  await fireEvent.press(screen.getByTestId('voice-button'));
+  expect(mockPush).toHaveBeenCalledWith('/voice');
 });

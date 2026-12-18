@@ -10,6 +10,8 @@ const config: ExpoConfig = {
   slug: 'wagonwise-driver-app',
   // Store-build version, bumped by hand on each `eas build` (README: "Versions and updates").
   // OTA updates can't change it — it's baked into the binary.
+  // Raise this to 1.3.5 before the next store build: `modules/audio-focus` (Android ducking) is native code that 1.3.4 phones
+  // do not have, and the update runtime follows `version`.
   version: '1.3.4',
   // Follows the phone: a driver whose phone sits in a cradle on its side (the usual case on a wide dashboard) gets the app on its
   // side too. Was locked to portrait until 1.3.2; the lock is in the native manifest, so this needs a new store build (1.3.3).

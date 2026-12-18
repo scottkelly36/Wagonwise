@@ -2,6 +2,7 @@
  * One step of turn-by-turn guidance (P2-M10), in routing's own terms: the engine's turn codes are
  * mapped to these kinds at the edge, so nothing else depends on Valhalla's numbering.
  */
+
 export const MANEUVER_KINDS = [
   'depart',
   'arrive',
@@ -25,6 +26,28 @@ export const MANEUVER_KINDS = [
 
 export type ManeuverKind = (typeof MANEUVER_KINDS)[number];
 
+export const LANE_ARROWS = [
+  'sharp_left',
+  'left',
+  'slight_left',
+  'straight',
+  'slight_right',
+  'right',
+  'sharp_right',
+  'u_turn',
+  'merge_left',
+  'merge_right',
+] as const;
+
+export type LaneArrow = (typeof LANE_ARROWS)[number];
+
+export interface Lane {
+  /** The arrows painted in this lane, left to right across the road. Empty for a lane with none. */
+  readonly arrows: readonly LaneArrow[];
+  /** Present when this is a lane to be in: which of its arrows the driver is following. */
+  readonly use?: LaneArrow | undefined;
+}
+
 export interface Maneuver {
   readonly kind: ManeuverKind;
   /** What to show: "Turn left onto Hencotes (B6305)." */
@@ -41,4 +64,8 @@ export interface Maneuver {
   readonly beginShapeIndex: number;
   /** Which exit to take, for a roundabout. */
   readonly roundaboutExit?: number | undefined;
+  /** Which way that exit points from the way in, in degrees: 0 straight on, negative left, positive right. */
+  readonly roundaboutTurnDeg?: number | undefined;
+  /** The lanes at this step, left to right, where the map has them painted. */
+  readonly lanes?: readonly Lane[] | undefined;
 }

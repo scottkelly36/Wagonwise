@@ -20,6 +20,7 @@ import { useTripOutboxFlush } from '../hooks/use-trip-outbox-flush';
 import { useFlowEventsFlush } from '../hooks/use-flow-events-flush';
 import { useFlowEventsStore } from '../state/flow-events-store';
 import { useTripPersistence } from '../hooks/use-trip-persistence';
+import { useVoiceList } from '../hooks/use-voice-list';
 import { useOpportunisticRefresh } from '../hooks/use-opportunistic-refresh';
 import { useRegisterPushToken } from '../hooks/use-register-push-token';
 import { useShareHours } from '../hooks/use-share-hours';
@@ -132,6 +133,7 @@ export default function RootLayout() {
     restoreReviewPrompt,
   ]);
 
+  useVoiceList();
   useOpportunisticRefresh();
   useHazardQueueFlush();
   useProofOfDeliveryQueueFlush();

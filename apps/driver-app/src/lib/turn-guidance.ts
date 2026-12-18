@@ -34,6 +34,9 @@ const ARRIVE_M = 80;
 /** A tier is only used if it is no more than this fraction of the distance since the previous turn. */
 const TIER_FITS_IN = 0.8;
 
+/** A following turn this close after the next one is shown with it ("then"). */
+const THEN_WITHIN_M = 300;
+
 /** A turn this far behind the driver is done. */
 const PASSED_BY_M = 25;
 
@@ -52,7 +55,12 @@ const WIDEN_SEARCH_AT_M = 150;
 export interface UpcomingTurn {
   readonly index: number;
   readonly maneuver: ManeuverDto;
+  /** To the turn; on a roundabout, to the exit. */
   readonly distanceM: number;
+  /** The lorry is going round: the card stays on this roundabout, with its exit number, until it has left. */
+  readonly onRoundabout: boolean;
+  /** The turn after this one, when it follows close enough to need thinking about now. */
+  readonly then: ManeuverDto | undefined;
 }
 
 export interface Utterance {
@@ -110,6 +118,44 @@ function usableTiers(kind: ManeuverDto['kind'], availableM: number): number[] {
   return ANNOUNCE_TIERS_M.filter((tier) => tier === NOW_M || tier <= availableM * TIER_FITS_IN);
 }
 
+/** Where a step is finished with: for a roundabout that is its exit, not the way in. */
+function doneAt(
+  maneuvers: readonly ManeuverDto[],
+  offsets: readonly number[],
+  index: number,
+): number {
+  if (maneuvers[index]?.kind !== 'roundabout') return offsets[index] ?? 0;
+  const exit = maneuvers.findIndex((m, i) => i > index && m.kind === 'roundabout_exit');
+  return offsets[exit === -1 ? index : exit] ?? 0;
+}
+
+/** What the turn card shows. Not always what is spoken about: going round a roundabout the card keeps its exit number up,
+ *  while the voice may already be giving notice of the turn after it. */
+function turnToShow(
+  maneuvers: readonly ManeuverDto[],
+  offsets: readonly number[],
+  traveled: number,
+): UpcomingTurn | undefined {
+  const index = maneuvers.findIndex(
+    (m, i) => !SILENT_KINDS.has(m.kind) && doneAt(maneuvers, offsets, i) - traveled > -PASSED_BY_M,
+  );
+  const maneuver = maneuvers[index];
+  if (!maneuver) return undefined;
+
+  const start = offsets[index] ?? 0;
+  const end = doneAt(maneuvers, offsets, index);
+  const onRoundabout = maneuver.kind === 'roundabout' && start - traveled <= -PASSED_BY_M;
+  const following = maneuvers.findIndex((m, i) => i > index && !SILENT_KINDS.has(m.kind));
+  const close = following !== -1 && (offsets[following] ?? 0) - end <= THEN_WITHIN_M;
+  return {
+    index,
+    maneuver,
+    distanceM: Math.max(0, (onRoundabout ? end : start) - traveled),
+    onRoundabout,
+    then: close ? maneuvers[following] : undefined,
+  };
+}
+
 export function evaluateGuidance(input: GuidanceInput): Guidance {
   const { routeLine, maneuvers, offsets, position, lastTraveledMetres, announced, distanceUnit } =
     input;
@@ -127,11 +173,11 @@ export function evaluateGuidance(input: GuidanceInput): Guidance {
     (m, i) => !SILENT_KINDS.has(m.kind) && (offsets[i] ?? 0) - traveled > -PASSED_BY_M,
   );
   const base = { traveledMetres: traveled, offRouteMetres: progress.offRouteMetres };
-  if (index === -1) return { ...base, next: undefined, utterance: undefined };
+  const next = turnToShow(maneuvers, offsets, traveled);
+  if (index === -1) return { ...base, next, utterance: undefined };
 
   const maneuver = maneuvers[index];
   const distance = Math.max(0, (offsets[index] ?? 0) - traveled);
-  const next: UpcomingTurn = { index, maneuver, distanceM: distance };
 
   // Nothing is said once the driver is off the route: the turns no longer apply to where they are.
   const available = (offsets[index] ?? 0) - (index > 0 ? (offsets[index - 1] ?? 0) : 0);

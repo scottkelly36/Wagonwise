@@ -10,4 +10,15 @@ module.exports = [
   {
     ignores: ['dist/**', '.expo/**', 'android/**', 'ios/**'],
   },
+  {
+    // Everything speaks through `lib/voice-output.ts`, which turns other audio down and back up. Tests mock the library.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/voice-output.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: 'expo-speech', message: 'Speak through src/lib/voice-output.ts.' }] },
+      ],
+    },
+  },
 ];
