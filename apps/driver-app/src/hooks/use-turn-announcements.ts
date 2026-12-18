@@ -1,7 +1,7 @@
-import * as Speech from 'expo-speech';
 import { useEffect } from 'react';
 
 import type { Utterance } from '../lib/turn-guidance';
+import { isSpeaking, say } from '../lib/voice-output';
 
 /**
  * Speaks turn instructions (P2-M10), British English like the hazard warnings. `enabled` is false
@@ -16,10 +16,9 @@ export function useTurnAnnouncements(utterance: Utterance | undefined, enabled: 
     if (!utterance || !enabled) return;
     let cancelled = false;
     void (async () => {
-      if (!utterance.urgent && (await Speech.isSpeakingAsync())) return;
+      if (!utterance.urgent && (await isSpeaking())) return;
       if (cancelled) return;
-      if (utterance.urgent) await Speech.stop();
-      Speech.speak(utterance.text, { language: 'en-GB' });
+      say(utterance.text, { interrupt: utterance.urgent });
     })();
     return () => {
       cancelled = true;

@@ -1,5 +1,4 @@
 import type { HazardTypeDto } from '@wagonwise/contracts/hazards';
-import * as Speech from 'expo-speech';
 import { useEffect, useReducer, useRef } from 'react';
 
 import { useConfirmHazard, useDismissHazard } from '../api/use-hazards';
@@ -18,6 +17,7 @@ import {
   stillThereReducer,
   thanksFor,
 } from '../lib/still-there-reducer';
+import { isSpeaking, say, stopSpeaking } from '../lib/voice-output';
 import { parseYesNo } from '../lib/yes-no-parser';
 import { useVoiceReportCapture } from './use-voice-report-capture';
 
@@ -28,7 +28,7 @@ export interface StillThereHazard {
 }
 
 function speak(text: string, onDone?: () => void): void {
-  Speech.speak(text, { language: 'en-GB', onDone, onError: onDone });
+  say(text, { onDone, onError: onDone });
 }
 
 /**
@@ -76,7 +76,7 @@ export function useHazardStillThere(
     if (hazard === undefined) return;
 
     let cancelled = false;
-    void Speech.isSpeakingAsync().then((speaking) => {
+    void isSpeaking().then((speaking) => {
       if (cancelled) return;
       // Something else is being said: leave it. The next position update tries again.
       if (speaking) return;
@@ -130,7 +130,7 @@ export function useHazardStillThere(
     () => () => {
       awaitingCapture.current = false;
       capture.cancel();
-      void Speech.stop();
+      void stopSpeaking();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],

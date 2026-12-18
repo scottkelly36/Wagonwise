@@ -1,7 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import * as Speech from 'expo-speech';
 import {
   ActivityIndicator,
   ScrollView,
@@ -66,6 +65,7 @@ import { HoursQuickBar } from '../components/hours-quick-bar';
 import { parkingBeforeStop, planBreak } from '../lib/break-plan';
 import { hoursStatus } from '../lib/driver-hours';
 import { currentActivity } from '../lib/shift-log';
+import { say } from '../lib/voice-output';
 import { useShiftStore } from '../state/shift-store';
 import { computeEta } from '../lib/eta';
 import { arrivalStep, navigationTarget } from '../lib/job-navigation';
@@ -491,7 +491,7 @@ export default function ActiveTripScreen() {
   });
   const alertDriver = useCallback((line: string) => {
     Vibration.vibrate([0, 250, 120, 250]);
-    if (line !== '' && canSpeakRef.current) Speech.speak(line, { language: 'en-GB' });
+    if (line !== '' && canSpeakRef.current) say(line);
   }, []);
   const breakKey = breakPlan ? breakNoticeKey(breakPlan) : undefined;
   const breakNotice = useCollapsingNotice(breakKey, {

@@ -1,7 +1,7 @@
-import * as Speech from 'expo-speech';
 import { useEffect, useRef } from 'react';
 
 import { cameraWarningText, type CameraAhead } from '../lib/camera-ahead';
+import { say } from '../lib/voice-output';
 
 /**
  * Says "Speed camera ahead" once for each camera, the first time it comes within the warning distance. Never repeats a
@@ -15,7 +15,7 @@ export function useCameraVoiceWarning(ahead: CameraAhead | undefined, enabled: b
   useEffect(() => {
     if (!enabled || !ahead || said.current.has(ahead.camera.id)) return;
     said.current.add(ahead.camera.id);
-    Speech.speak(cameraWarningText(ahead.camera), { language: 'en-GB' });
+    say(cameraWarningText(ahead.camera));
     // The id is what matters: a new distance for the same camera is not a new warning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, enabled]);

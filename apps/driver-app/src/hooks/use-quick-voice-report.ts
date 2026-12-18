@@ -1,7 +1,6 @@
 import { congestionReportIdSchema } from '@wagonwise/contracts/congestion';
 import { safeParkingSpotIdSchema } from '@wagonwise/contracts/parking';
 import * as Crypto from 'expo-crypto';
-import * as Speech from 'expo-speech';
 import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { useReportCongestion } from '../api/use-congestion';
@@ -19,6 +18,7 @@ import { MIC_OFF_MESSAGE } from '../lib/mic-off-message';
 import { DEFAULT_WAIT_MINUTES, parseSpokenWaitMinutes } from '../lib/spoken-wait-minutes';
 import { parseYesNo } from '../lib/yes-no-parser';
 import { RESULT_ERROR_MS, RESULT_MS } from '../lib/voice-flow-result';
+import { say, stopSpeaking } from '../lib/voice-output';
 import { useAutoClear } from './use-auto-clear';
 import { useVoiceReportCapture } from './use-voice-report-capture';
 
@@ -26,11 +26,8 @@ const NO_SIGNAL_MESSAGE = "Couldn't send that. Try again when you have signal.";
 const NO_LOCATION_MESSAGE = "Couldn't find where you are, so nothing was reported.";
 
 function speak(text: string, onDone?: () => void): void {
-  Speech.speak(text, {
-    language: 'en-GB',
-    onDone,
-    onError: onDone, // fail open — still move on to listening
-  });
+  // Fail open: an error still moves on.
+  say(text, { onDone, onError: onDone });
 }
 
 /**
@@ -168,7 +165,7 @@ export function useQuickVoiceReport(currentPosition: MapPoint | undefined): {
   // Leaving the screen mid-report shouldn't leave the phone talking or listening.
   useEffect(
     () => () => {
-      void Speech.stop();
+      void stopSpeaking();
     },
     [],
   );
@@ -196,7 +193,7 @@ export function useQuickVoiceReport(currentPosition: MapPoint | undefined): {
     cancel: () => {
       awaitingCaptureRef.current = false;
       capture.cancel();
-      void Speech.stop();
+      void stopSpeaking();
       dispatch({ type: 'reset' });
     },
   };

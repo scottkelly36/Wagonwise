@@ -1,5 +1,4 @@
 import type { JobDto } from '@wagonwise/contracts/jobs';
-import * as Speech from 'expo-speech';
 import { useEffect, useReducer, useRef } from 'react';
 
 import { useAdvanceJobStatus } from '../api/use-jobs';
@@ -12,17 +11,15 @@ import {
   outcomeMessage,
   type JobStatusVoiceState,
 } from '../lib/job-status-voice-reducer';
+import { say, stopSpeaking } from '../lib/voice-output';
 import { parseYesNo } from '../lib/yes-no-parser';
 import { useVoiceReportCapture } from './use-voice-report-capture';
 
 const SAVE_FAILED_MESSAGE = "Couldn't save that. Try again when you have signal.";
 
 function speak(text: string, onDone?: () => void): void {
-  Speech.speak(text, {
-    language: 'en-GB',
-    onDone,
-    onError: onDone, // fail open — still move on
-  });
+  // Fail open: an error still moves on.
+  say(text, { onDone, onError: onDone });
 }
 
 /**
@@ -126,7 +123,7 @@ export function useJobStatusVoice(currentJob: JobDto | undefined): {
   // Leaving the screen mid-flow shouldn't leave the phone talking or listening.
   useEffect(
     () => () => {
-      void Speech.stop();
+      void stopSpeaking();
     },
     [],
   );
@@ -137,7 +134,7 @@ export function useJobStatusVoice(currentJob: JobDto | undefined): {
     cancel: () => {
       awaitingCaptureRef.current = false;
       capture.cancel();
-      void Speech.stop();
+      void stopSpeaking();
       dispatch({ type: 'reset' });
     },
   };

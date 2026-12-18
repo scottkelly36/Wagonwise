@@ -1,6 +1,5 @@
 import { hazardReportIdSchema, type ReportHazardRequest } from '@wagonwise/contracts/hazards';
 import * as Crypto from 'expo-crypto';
-import * as Speech from 'expo-speech';
 import { useEffect, useReducer, useRef } from 'react';
 
 import { useParseVoiceHazardReport, useReportHazard } from '../api/use-hazards';
@@ -19,6 +18,7 @@ import {
   type VoiceReportFlowState,
 } from '../lib/voice-report-flow-reducer';
 import { MIC_OFF_MESSAGE } from '../lib/mic-off-message';
+import { say } from '../lib/voice-output';
 import { summaryFor } from '../lib/voice-report-summary';
 import { parseYesNo } from '../lib/yes-no-parser';
 import { useAutoClear } from './use-auto-clear';
@@ -117,8 +117,7 @@ export function useVoiceHazardReportFlow(fallbackOrigin: MapPoint | undefined): 
   useEffect(() => {
     if (state.phase !== 'speaking-summary') return;
     const { summary } = state;
-    Speech.speak(summary, {
-      language: 'en-GB',
+    say(summary, {
       onDone: () => dispatch({ type: 'speech-done' }),
       onError: () => dispatch({ type: 'speech-done' }), // fail open — still listen for a reply
     });
@@ -183,7 +182,7 @@ export function useVoiceHazardReportFlow(fallbackOrigin: MapPoint | undefined): 
   // Say how it ended (the driver's eyes are on the road), then clear the message so it does not sit on the map.
   useEffect(() => {
     const message = flowOutcomeSpeech(state);
-    if (message !== undefined) Speech.speak(message, { language: 'en-GB' });
+    if (message !== undefined) say(message);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase]);
   useAutoClear(
